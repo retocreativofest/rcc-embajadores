@@ -403,3 +403,35 @@ export function formatTime12h(hhmm) {
   h = h % 12 || 12;
   return `${h}:${mStr} ${ampm}`;
 }
+
+/**
+ * A partir del día 10 de cada mes, recuerda al embajador confirmar las 3 nuevas fechas
+ * del siguiente mes si aún no las ha cargado.
+ */
+export function getNextMonthDatesAlert(state) {
+  const now = new Date();
+  if (now.getDate() < 10) {
+    return { show: false };
+  }
+
+  const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const nextYm = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, '0')}`;
+  const monthNames = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+  ];
+  const nextMonthName = monthNames[nextMonthDate.getMonth()];
+  const loadedCount = state.encounters.filter((e) => String(e.date || '').startsWith(nextYm)).length;
+
+  if (loadedCount >= 3) {
+    return { show: false };
+  }
+
+  return {
+    show: true,
+    loadedCount,
+    missing: 3 - loadedCount,
+    nextYm,
+    nextMonthName
+  };
+}
