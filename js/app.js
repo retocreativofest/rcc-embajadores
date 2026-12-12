@@ -1,0 +1,1127 @@
+import { apiGet, apiPost, getAppsScriptUrl, setAppsScriptUrl, isCloudEnabled } from './api.js';
+import { icon } from './icons.js';
+import {
+  OFFICIAL_REGIONS,
+  LOCATION_CATALOG,
+  VENEZUELA_BANKS,
+  ENCOUNTER_STRUCTURE_120,
+  MONTHLY_CURRICULUM,
+  getRegionById,
+  buildSedeName
+} from './curriculum.js';
+import {
+  loadState,
+  saveState,
+  resetDemoState,
+  COORDINATION_PIN,
+  MIN_PARTICIPANTS,
+  getCommissionRate,
+  getProfileSedeName,
+  isEncounterUnlocked,
+  calculateEncounterFinance,
+  calculateMonthlyTotals,
+  get72hWindowStatus,
+  getMinParticipantsAlert,
+  buildPersonalLink,
+  formatDateES,
+  formatTime12h
+} from './store.js';
+import { startQrCamera, stopQrCamera, renderTicketQr } from './qr.js';
+import {
+  buildLocalReportHtml,
+  downloadLocalReportPdf,
+  printLocalReport
+} from './pdf-report.js';
+
+let state = loadState();
+let activeEncounterId = state.encounters[0]?.id || '';
+let deferredInstallPrompt = null;
+let cameraRunning = false;
+let coordUnlocked = false;
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('install-banner').classList.remove('hidden');
+});
+
+document.getElementById('btn-install-pwa').addEventListener('click', async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('install-banner').classList.add('hidden');
+  } else {
+    switchView('settings');
+  }
+});
+
+document.getElementById('btn-dismiss-install').addEventListener('click', () => {
+  document.getElementById('install-banner').classList.add('hidden');
+});
+
+document.getElementById('btn-open-install-help').addEventListener('click', async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+  } else {
+    switchView('settings');
+  }
+});
+
+function switchView(viewName) {
+  if (viewName !== 'scanner' && cameraRunning) {
+    stopQrCamera();
+    cameraRunning = false;
+    toggleCameraButtons(false);
+  }
+
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  document.getElementById(`view-${viewName}`)?.classList.add('active');
+
+  document.querySelectorAll('.nav-item').forEach((b) => {
+    b.classList.toggle('active', b.dataset.nav === viewName);
+  });
+
+  renderAll();
+}
+
+document.querySelectorAll('[data-nav]').forEach((el) => {
+  el.addEventListener('click', () => switchView(el.dataset.nav));
+});
+
+function renderAll() {
+  ensureValidEncounterId();
+  renderHeader();
+  renderDashboard();
+  renderEncounterSelects();
+  renderLinkAndRegistrations();
+  renderScannerView();
+  renderReportsView();
+  renderSettingsView();
+}
+
+function ensureValidEncounterId() {
+  if (!state.encounters.some((e) => e.id === activeEncounterId)) {
+    activeEncounterId = state.encounters[0]?.id || '';
+  }
+}
+
+function getEncounter(id = activeEncounterId) {
+  return state.encounters.find((e) => e.id === id) || state.encounters[0];
+}
+
+function renderHeader() {
+  const ratePct = Math.round(getCommissionRate(state.profile) * 100);
+  const roleLabel = state.profile.isRegional
+    ? `${ratePct}% Embajador Regional`
+    : `${ratePct}% Embajador`;
+  document.getElementById('header-role-pill').textContent = roleLabel;
+
+  const region = getRegionById(state.profile.regionId);
+  const sedeName = getProfileSedeName(state.profile);
+  const sedePill = document.getElementById('header-sede-pill');
+  sedePill.textContent = sedeName;
+  sedePill.style.background = region.hex;
+  sedePill.style.color = region.textColor;
+
+  document.getElementById('app-header').style.borderBottomColor = region.hex;
+}
+
+function renderQuorumAlertBanner(containerId, encounter) {
+  const el = document.getElementById(containerId);
+  if (!encounter) {
+    el.classList.add('hidden');
+    return;
+  }
+  const alertInfo = getMinParticipantsAlert(state, encounter);
+  if (alertInfo.level === 'none' || alertInfo.level === 'info') {
+    el.classList.add('hidden');
+    return;
+  }
+
+  const iconName = alertInfo.level === 'ok' ? 'checkCircle' : 'alert';
+  el.className = `quorum-alert quorum-alert--${alertInfo.level}`;
+  el.innerHTML = `
+    <div class="quorum-alert__top">
+      <div class="quorum-alert__title svg-inline">${icon(iconName, 16)} <span>${alertInfo.title}</span></div>
+      <span class="status-pill ${alertInfo.level === 'ok' ? 'status-pill--active' : 'status-pill--warn'}">${alertInfo.pill}</span>
+    </div>
+    <p class="muted-text" style="color: inherit;">${alertInfo.desc}</p>
+    ${alertInfo.level !== 'ok' ? `
+      <div class="card__actions">
+        <button class="btn btn--yellow btn--sm" type="button" data-quorum-wa="${encounter.id}">${icon('share', 14)} Enviar link por WhatsApp</button>
+        <button class="btn btn--outline btn--sm" type="button" data-quorum-copy="${encounter.id}">${icon('copy', 14)} Copiar link</button>
+      </div>
+    ` : ''}
+  `;
+
+  el.querySelector('[data-quorum-wa]')?.addEventListener('click', () => shareWhatsAppForEncounter(encounter));
+  el.querySelector('[data-quorum-copy]')?.addEventListener('click', () => copyLinkForEncounter(encounter));
+}
+
+function renderClassGuide(containerId, encounter) {
+  const el = document.getElementById(containerId);
+  const month = MONTHLY_CURRICULUM[encounter.monthKey || 'jun'] || MONTHLY_CURRICULUM.jun;
+  const session = month.sessions[encounter.sessionIndex || 0] || month.sessions[0];
+
+  el.innerHTML = `
+    <div class="svg-inline">${icon('palette', 15)} <strong>Guía de clase (${month.month} · ${session.code}): ${month.theme}</strong></div>
+    <div><strong>Materiales:</strong> ${month.materials}</div>
+    <div><strong>Práctica guiada:</strong> ${session.guided}</div>
+    <div><strong>Reto contrareloj:</strong> ${session.challenge}</div>
+    <div class="guide-steps-120">
+      <strong class="svg-inline">${icon('clock', 13)} Estructura del encuentro (120 min):</strong>
+      ${ENCOUNTER_STRUCTURE_120.map((b) => `<span>• <strong>${b.block}:</strong> ${b.activity}</span>`).join('')}
+    </div>
+  `;
+}
+
+function renderPractice72hAlert(encounter) {
+  const el = document.getElementById('dashboard-practice-alert');
+  if (!encounter) {
+    el.classList.add('hidden');
+    return;
+  }
+  const win = get72hWindowStatus(encounter);
+  if (win.status !== 'active_72h') {
+    el.classList.add('hidden');
+    return;
+  }
+
+  const isReady = Boolean(encounter.practicesReady);
+  const hrs = Math.max(0, Math.round(win.hoursLeft));
+  const month = MONTHLY_CURRICULUM[encounter.monthKey || 'jun'] || MONTHLY_CURRICULUM.jun;
+  const session = month.sessions[encounter.sessionIndex || 0] || month.sessions[0];
+
+  el.className = `quorum-alert ${isReady ? 'quorum-alert--ok' : 'quorum-alert--info'}`;
+  el.style.background = isReady ? '#DCFCE7' : '#E9DDF5';
+  el.style.borderColor = isReady ? '#16A34A' : '#6B3FA0';
+
+  el.innerHTML = `
+    <div class="quorum-alert__top">
+      <div class="quorum-alert__title svg-inline">
+        ${icon(isReady ? 'checkCircle' : 'palette', 16)}
+        <span>${isReady ? 'Prácticas previas listas para el encuentro' : 'Prepara tus prácticas para llevarlas terminadas'}</span>
+      </div>
+      <span class="status-pill ${isReady ? 'status-pill--active' : 'status-pill--done'}">${isReady ? 'Listas' : `Faltan ${hrs}h`}</span>
+    </div>
+    <p class="muted-text" style="color: inherit;">
+      ${isReady
+        ? 'Confirmaste que ya realizaste tus prácticas de ejemplo para llevarlas terminadas a la sesión.'
+        : `Faltan ${hrs} horas para tu encuentro (${month.month} · ${session.code}). Realiza con anticipación la Práctica Guiada y el Reto contrareloj para llevar tus muestras terminadas.`}
+    </p>
+    <div class="card__actions">
+      <button id="btn-toggle-practice-ready" class="btn ${isReady ? 'btn--outline' : 'btn--yellow'} btn--sm" type="button">
+        ${isReady ? 'Desmarcar' : 'Marcar prácticas como terminadas'}
+      </button>
+    </div>
+  `;
+
+  el.querySelector('#btn-toggle-practice-ready').addEventListener('click', () => {
+    encounter.practicesReady = !encounter.practicesReady;
+    saveState(state);
+    renderPractice72hAlert(encounter);
+  });
+}
+
+function renderDashboard() {
+  const monthly = calculateMonthlyTotals(state);
+  const ratePct = Math.round(getCommissionRate(state.profile) * 100);
+
+  document.getElementById('monthly-usd').textContent = `$${monthly.availableUsd.toFixed(2)}`;
+  document.getElementById('commission-rate-label').textContent = `${ratePct}%`;
+
+  const blockedBox = document.getElementById('blocked-funds-box');
+  if (monthly.blockedUsd > 0) {
+    blockedBox.classList.remove('hidden');
+    document.getElementById('blocked-usd').textContent = `$${monthly.blockedUsd.toFixed(2)}`;
+  } else {
+    blockedBox.classList.add('hidden');
+  }
+
+  document.getElementById('stat-qr-month').textContent = monthly.totalQr;
+  document.getElementById('stat-encounters-month').textContent = monthly.encountersWithAttendance;
+  document.getElementById('stat-local-month').textContent = `$${monthly.totalLocalUsd.toFixed(2)}`;
+
+  const pm = state.profile.pagoMovil || {};
+  const pmComplete = Boolean(pm.bank && pm.idNumber && pm.phone);
+  document.getElementById('dashboard-pm-card').innerHTML = `
+    <div class="card__header" style="align-items:center;">
+      <div class="svg-inline">${icon('smartphone', 16)} <strong>Pago Móvil para tus cobros</strong></div>
+      <span class="status-pill ${pmComplete ? 'status-pill--active' : 'status-pill--warn'}">${pmComplete ? 'Listo para cobro' : 'Incompleto'}</span>
+    </div>
+    <div class="muted-text">
+      ${pmComplete ? `${pm.bank} · ${pm.idNumber} · ${pm.phone}${pm.holder ? ` · ${pm.holder}` : ''}` : 'Completa tus datos de Pago Móvil en la pestaña Cuenta.'}
+    </div>
+  `;
+
+  const upcoming = [...state.encounters].sort((a, b) => a.date.localeCompare(b.date));
+  const next = upcoming.find((e) => get72hWindowStatus(e).status !== 'finished') || upcoming[upcoming.length - 1];
+
+  renderQuorumAlertBanner('dashboard-quorum-alert', next);
+  renderPractice72hAlert(next);
+
+  if (next) {
+    const fin = calculateEncounterFinance(state, next.id);
+    const win = get72hWindowStatus(next);
+    const qAlert = getMinParticipantsAlert(state, next);
+
+    document.getElementById('next-encounter-title').textContent = next.title;
+    const badge = document.getElementById('window-72h-badge');
+    badge.textContent = win.label;
+    badge.className = `status-pill ${win.pillClass}`;
+
+    document.getElementById('next-encounter-meta').innerHTML = `
+      <span class="svg-inline">${icon('calendar', 14)} ${formatDateES(next.date)}</span>
+      <span class="svg-inline">${icon('clock', 14)} ${formatTime12h(next.timeStart)} - ${formatTime12h(next.timeEnd)}</span>
+      <span class="svg-inline">${icon('mapPin', 14)} ${next.venue}${next.address ? ` (${next.address})` : ''}</span>
+    `;
+
+    document.getElementById('next-quorum-label').textContent = `${qAlert.confirmed} de ${MIN_PARTICIPANTS} participantes mínimos`;
+    document.getElementById('next-quorum-missing').textContent = qAlert.missing === 0 ? 'Meta cumplida' : `Faltan ${qAlert.missing}`;
+    const fill = document.getElementById('next-quorum-fill');
+    fill.style.width = `${qAlert.pct}%`;
+    fill.style.background = qAlert.missing === 0 ? '#16A34A' : (qAlert.level === 'urgent' ? '#F0479B' : '#F59E0B');
+
+    document.getElementById('next-confirmed-count').textContent = win.canViewRealtime ? fin.totalConfirmed : '—';
+    document.getElementById('next-72h-countdown').textContent = win.canViewRealtime
+      ? '(visible en tiempo real)'
+      : '(visible desde 72h antes)';
+    document.getElementById('next-scanned-count').textContent = fin.totalScanned;
+
+    renderClassGuide('next-class-guide', next);
+  }
+
+  const listEl = document.getElementById('encounters-list');
+  listEl.innerHTML = '';
+  const sorted = [...state.encounters].sort((a, b) => b.date.localeCompare(a.date));
+
+  for (const enc of sorted) {
+    const fin = calculateEncounterFinance(state, enc.id);
+    const unlocked = isEncounterUnlocked(enc);
+    const payStatus = enc.localPayment?.status === 'synced' ? 'Pago L/J sincronizado' : 'Pago L/J pendiente';
+
+    const item = document.createElement('div');
+    item.className = 'list-item';
+    item.innerHTML = `
+      <div>
+        <div class="list-item__title">${enc.title}</div>
+        <div class="list-item__sub">
+          ${formatDateES(enc.date)} · ${enc.venue} · ${fin.totalScanned}/${fin.totalConfirmed} QR escaneados
+        </div>
+        <div class="list-item__sub">
+          Local: $${fin.localPayTotal.toFixed(2)} (${payStatus})
+        </div>
+        <div class="badge-row">
+          <span class="status-pill ${enc.localReportDelivered ? 'status-pill--active' : 'status-pill--warn'}">
+            Local: ${enc.localReportDelivered ? 'Entregado' : 'Pendiente'}
+          </span>
+          <span class="status-pill ${enc.reportSubmitted ? 'status-pill--active' : 'status-pill--warn'}">
+            Coordinación: ${enc.reportSubmitted ? 'Enviado' : 'Pendiente'}
+          </span>
+        </div>
+      </div>
+      <div class="list-item__right">
+        <span class="money-tag svg-inline" style="color: ${unlocked ? 'var(--success)' : '#B45309'};">
+          ${unlocked ? icon('unlock', 14) : icon('lock', 14)}
+          +$${fin.ambassadorUsd.toFixed(2)}
+        </span>
+        <span class="list-item__sub">${unlocked ? 'Liberado' : 'Bloqueado'}</span>
+        <button class="btn btn--outline btn--sm" type="button">Gestionar</button>
+      </div>
+    `;
+    item.querySelector('button').addEventListener('click', () => {
+      activeEncounterId = enc.id;
+      switchView('reports');
+    });
+    listEl.appendChild(item);
+  }
+}
+
+function renderEncounterSelects() {
+  const selects = [
+    document.getElementById('filter-encounter-select'),
+    document.getElementById('scanner-encounter-select'),
+    document.getElementById('report-encounter-select'),
+    document.getElementById('coord-encounter-select')
+  ];
+
+  const sorted = [...state.encounters].sort((a, b) => b.date.localeCompare(a.date));
+  for (const sel of selects) {
+    if (!sel) continue;
+    sel.innerHTML = '';
+    for (const enc of sorted) {
+      const opt = document.createElement('option');
+      opt.value = enc.id;
+      opt.textContent = `${formatDateES(enc.date)} · ${enc.venue}`;
+      opt.selected = enc.id === activeEncounterId;
+      sel.appendChild(opt);
+    }
+  }
+}
+
+function onEncounterSelectChange(e) {
+  activeEncounterId = e.target.value;
+  renderAll();
+}
+document.getElementById('filter-encounter-select').addEventListener('change', onEncounterSelectChange);
+document.getElementById('scanner-encounter-select').addEventListener('change', onEncounterSelectChange);
+document.getElementById('report-encounter-select').addEventListener('change', onEncounterSelectChange);
+
+function renderLinkAndRegistrations() {
+  const enc = getEncounter();
+  if (!enc) return;
+
+  renderQuorumAlertBanner('link-quorum-alert', enc);
+  document.getElementById('link-sede-label').textContent = getProfileSedeName(state.profile);
+
+  const link = buildPersonalLink(state.profile, enc.id);
+  document.getElementById('personal-link-input').value = link;
+
+  const win = get72hWindowStatus(enc);
+  const notice = document.getElementById('window-72h-notice');
+  const listEl = document.getElementById('registrations-list');
+  listEl.innerHTML = '';
+
+  const regs = state.registrations.filter((r) => r.encounterId === enc.id);
+
+  if (!win.canViewRealtime) {
+    notice.innerHTML = `<strong>Ventana de 72 horas aún no abierta:</strong> Podrás ver las inscripciones confirmadas en tiempo real desde 72 horas antes del encuentro (${win.label}).`;
+    return;
+  }
+
+  notice.innerHTML = `<strong>${win.label}:</strong> Mostrando ${regs.length} inscripción(es) confirmada(s) en tiempo real. Mínimo requerido: ${MIN_PARTICIPANTS}. Solo suman a tu pago USD al escanear su QR presencialmente.`;
+
+  if (regs.length === 0) {
+    listEl.innerHTML = '<p class="muted-text">Aún no hay inscritos en este encuentro. Comparte tu link personalizado.</p>';
+    return;
+  }
+
+  for (const reg of regs) {
+    const item = document.createElement('div');
+    item.className = 'list-item';
+    const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : 'Pase mensual ($2 local)';
+    item.innerHTML = `
+      <div>
+        <div class="list-item__title">${reg.name}</div>
+        <div class="list-item__sub">${ticketLabel} · Código: <strong>${reg.qrCode}</strong></div>
+      </div>
+      <div class="list-item__right">
+        <span class="status-pill ${reg.scanned ? 'status-pill--active' : 'status-pill--warn'}">
+          ${reg.scanned ? 'QR Escaneado' : 'Por escanear'}
+        </span>
+      </div>
+    `;
+    listEl.appendChild(item);
+  }
+}
+
+async function copyLinkForEncounter(enc) {
+  const link = buildPersonalLink(state.profile, enc?.id);
+  try {
+    await navigator.clipboard.writeText(link);
+  } catch {}
+}
+
+function shareWhatsAppForEncounter(enc) {
+  const link = buildPersonalLink(state.profile, enc?.id);
+  const sede = getProfileSedeName(state.profile);
+  const text = `Hola, te invito al encuentro "${enc?.title}" de nuestra sede ${sede} en ${enc?.venue} (${enc?.address || ''}) el ${formatDateES(enc?.date)} a las ${formatTime12h(enc?.timeStart)}. Inscríbete aquí para recibir tu QR: ${link}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+}
+
+document.getElementById('btn-copy-link').addEventListener('click', async () => {
+  const input = document.getElementById('personal-link-input');
+  await copyLinkForEncounter(getEncounter());
+  document.getElementById('btn-copy-link').textContent = 'Copiado';
+  setTimeout(() => {
+    document.getElementById('btn-copy-link').textContent = 'Copiar';
+  }, 1800);
+  input.select();
+});
+
+document.getElementById('btn-share-whatsapp').addEventListener('click', () => {
+  shareWhatsAppForEncounter(getEncounter());
+});
+
+function toggleCameraButtons(running) {
+  document.getElementById('btn-start-camera').classList.toggle('hidden', running);
+  document.getElementById('btn-stop-camera').classList.toggle('hidden', !running);
+}
+
+document.getElementById('btn-start-camera').addEventListener('click', async () => {
+  const ok = await startQrCamera(
+    'qr-reader',
+    (code) => handleQrValidation(code),
+    (errMsg) => showScanResult(errMsg, false)
+  );
+  if (ok) {
+    cameraRunning = true;
+    toggleCameraButtons(true);
+  }
+});
+
+document.getElementById('btn-stop-camera').addEventListener('click', async () => {
+  await stopQrCamera();
+  cameraRunning = false;
+  toggleCameraButtons(false);
+});
+
+document.getElementById('manual-qr-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = document.getElementById('manual-qr-input');
+  handleQrValidation(input.value);
+  input.value = '';
+});
+
+function showScanResult(msg, ok) {
+  const el = document.getElementById('scan-result-banner');
+  el.textContent = msg;
+  el.className = `scan-result ${ok ? 'scan-result--ok' : 'scan-result--err'}`;
+  el.classList.remove('hidden');
+}
+
+function handleQrValidation(rawCode) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  const enc = getEncounter();
+  if (!enc) return;
+
+  const reg = state.registrations.find(
+    (r) => r.encounterId === enc.id && r.qrCode.toUpperCase() === code
+  );
+
+  if (!reg) {
+    showScanResult(`Código "${code}" no encontrado para este encuentro.`, false);
+    return;
+  }
+  if (reg.scanned) {
+    showScanResult(`El QR ${reg.qrCode} (${reg.name}) ya fue escaneado anteriormente.`, false);
+    return;
+  }
+
+  reg.scanned = true;
+  reg.scannedAt = new Date().toISOString();
+  saveState(state);
+
+  const fin = calculateEncounterFinance(state, enc.id);
+  const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : 'Pase mensual ($2 local)';
+  showScanResult(
+    `Asistencia confirmada: ${reg.name} (${ticketLabel}). Acumulado del encuentro: $${fin.ambassadorUsd.toFixed(2)} USD (se libera al enviar ambos reportes).`,
+    true
+  );
+  renderAll();
+}
+
+function renderScannerView() {
+  const enc = getEncounter();
+  if (!enc) return;
+  const fin = calculateEncounterFinance(state, enc.id);
+
+  document.getElementById('scanner-live-tally').innerHTML = `
+    <div class="tally-item">
+      <strong>${fin.singleScanned}</strong>
+      <span>Un encuentro ($5)</span>
+    </div>
+    <div class="tally-item">
+      <strong>${fin.monthlyScanned}</strong>
+      <span>Pase mensual ($2)</span>
+    </div>
+    <div class="tally-item">
+      <strong>$${fin.ambassadorUsd.toFixed(2)}</strong>
+      <span>Tu pago USD</span>
+    </div>
+  `;
+
+  const pending = state.registrations.filter((r) => r.encounterId === enc.id && !r.scanned);
+  const quickEl = document.getElementById('quick-demo-qrs');
+  quickEl.innerHTML = '';
+  if (pending.length > 0) {
+    const label = document.createElement('span');
+    label.className = 'muted-text';
+    label.style.width = '100%';
+    label.textContent = 'QR pendientes por escanear en este encuentro (toca para simular escaneo):';
+    quickEl.appendChild(label);
+
+    for (const r of pending) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn--outline btn--sm';
+      btn.innerHTML = `${icon('qr', 14)} ${r.qrCode} · ${r.name}`;
+      btn.addEventListener('click', () => handleQrValidation(r.qrCode));
+      quickEl.appendChild(btn);
+    }
+  }
+}
+
+function renderReportsView() {
+  const enc = getEncounter();
+  if (!enc) return;
+  const fin = calculateEncounterFinance(state, enc.id);
+
+  const pay = enc.localPayment || {};
+  const isSynced = pay.status === 'synced';
+  const payPill = document.getElementById('report-pay-pill');
+  payPill.textContent = isSynced ? 'Sincronizado' : 'Pendiente L/J';
+  payPill.className = `status-pill ${isSynced ? 'status-pill--active' : 'status-pill--warn'}`;
+  document.getElementById('report-pay-date').textContent = isSynced ? pay.date : 'Por confirmar';
+  document.getElementById('report-pay-method').textContent = isSynced ? pay.method : '—';
+  document.getElementById('report-pay-ref').textContent = isSynced ? pay.reference : '—';
+
+  const localPill = document.getElementById('report-local-status-pill');
+  localPill.textContent = enc.localReportDelivered ? 'Entregado' : 'Pendiente';
+  localPill.className = `status-pill ${enc.localReportDelivered ? 'status-pill--active' : 'status-pill--warn'}`;
+
+  document.getElementById('rep-manager-name').value = enc.managerName || '';
+  document.getElementById('rep-conformity').value = enc.conformity || 'conforme';
+  document.getElementById('rep-observations').value = enc.observations || '';
+
+  const previewEl = document.getElementById('rep-photo-preview');
+  if (enc.reportPhotoDataUrl) {
+    previewEl.innerHTML = `<img src="${enc.reportPhotoDataUrl}" alt="Foto adjunta al reporte" />`;
+    previewEl.classList.remove('hidden');
+  } else {
+    previewEl.innerHTML = '';
+    previewEl.classList.add('hidden');
+  }
+
+  const ratePct = Math.round(fin.rate * 100);
+  const unlocked = isEncounterUnlocked(enc);
+  document.getElementById('rep-finance-summary').innerHTML = `
+    <div><strong>QR escaneados:</strong> ${fin.totalScanned}</div>
+    <div><strong>Consumo local:</strong> $${fin.localPayTotal.toFixed(2)}</div>
+    <div><strong>Neto tras local:</strong> $${fin.netAfterLocal.toFixed(2)}</div>
+    <div><strong>Tu pago (${ratePct}%):</strong> $${fin.ambassadorUsd.toFixed(2)} USD (${unlocked ? 'Liberado' : 'Bloqueado'})</div>
+  `;
+
+  const statusEl = document.getElementById('coord-report-status');
+  statusEl.textContent = enc.reportSubmitted
+    ? `Reporte subido a coordinación el ${new Date(enc.reportSubmittedAt).toLocaleString('es')}`
+    : '';
+}
+
+function syncReportInputsToEncounter() {
+  const enc = getEncounter();
+  if (!enc) return null;
+  enc.managerName = document.getElementById('rep-manager-name').value.trim();
+  enc.conformity = document.getElementById('rep-conformity').value;
+  enc.observations = document.getElementById('rep-observations').value.trim();
+  saveState(state);
+  return enc;
+}
+
+document.getElementById('rep-photo-input').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  const enc = getEncounter();
+  if (!file || !enc) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    enc.reportPhotoDataUrl = reader.result;
+    saveState(state);
+    renderReportsView();
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('coordination-report-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const enc = syncReportInputsToEncounter();
+  if (!enc) return;
+  enc.reportSubmitted = true;
+  enc.reportSubmittedAt = new Date().toISOString();
+  saveState(state);
+  renderAll();
+  alert(
+    enc.localReportDelivered
+      ? 'Reporte enviado a Coordinación. Tus fondos de este encuentro ya fueron liberados.'
+      : 'Reporte enviado a Coordinación. Descarga/entrega también el PDF del local para liberar los fondos.'
+  );
+});
+
+document.getElementById('btn-send-coord-email').addEventListener('click', () => {
+  const enc = syncReportInputsToEncounter();
+  if (!enc) return;
+  const fin = calculateEncounterFinance(state, enc.id);
+  const sede = getProfileSedeName(state.profile);
+  const pm = state.profile.pagoMovil || {};
+  const subject = `Informe Encuentro ${formatDateES(enc.date)} - ${sede} (${enc.venue})`;
+  const body = [
+    `REPORTE PARA COORDINACIÓN - RETO CREATIVO CLUB`,
+    `Embajador: ${state.profile.name} (${Math.round(fin.rate * 100)}%) · Sede: ${sede}`,
+    `Ubicación: ${state.profile.city || ''} - ${state.profile.zone || ''}`,
+    `Pago Móvil Embajador: ${pm.bank || ''} | ${pm.idNumber || ''} | ${pm.phone || ''}`,
+    `Fecha: ${formatDateES(enc.date)} (${formatTime12h(enc.timeStart)} a ${formatTime12h(enc.timeEnd)})`,
+    `Local aliado: ${enc.venue} | Encargado: ${enc.managerName || 'N/A'}`,
+    ``,
+    `ASISTENCIA (SOLO QR ESCANEADOS):`,
+    `- Un encuentro ($5 local): ${fin.singleScanned} -> $${fin.singleLocalTotal.toFixed(2)}`,
+    `- Pase mensual ($2 local): ${fin.monthlyScanned} -> $${fin.monthlyLocalTotal.toFixed(2)}`,
+    `- Total QR escaneados: ${fin.totalScanned}`,
+    `- Pago del Club al local: $${fin.localPayTotal.toFixed(2)}`,
+    `- Pago Embajador (${Math.round(fin.rate * 100)}% neto): $${fin.ambassadorUsd.toFixed(2)} USD`,
+    ``,
+    `Conformidad del local: ${enc.conformity === 'conforme' ? 'Conforme' : 'Con observaciones'}`,
+    `Observaciones: ${enc.observations || 'Ninguna'}`
+  ].join('\n');
+
+  window.location.href = `mailto:retocreativofest@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+});
+
+function markLocalReportDelivered(enc) {
+  enc.localReportDelivered = true;
+  saveState(state);
+  renderAll();
+}
+
+document.getElementById('btn-preview-pdf').addEventListener('click', () => {
+  const enc = syncReportInputsToEncounter();
+  if (!enc) return;
+  document.getElementById('pdf-render-target').innerHTML = buildLocalReportHtml(state, enc);
+  document.getElementById('dialog-pdf-preview').showModal();
+});
+document.getElementById('btn-close-pdf-preview').addEventListener('click', () => {
+  document.getElementById('dialog-pdf-preview').close();
+});
+document.getElementById('btn-download-pdf').addEventListener('click', async () => {
+  const enc = syncReportInputsToEncounter();
+  if (!enc) return;
+  markLocalReportDelivered(enc);
+  await downloadLocalReportPdf(state, enc);
+});
+document.getElementById('btn-modal-download-pdf').addEventListener('click', async () => {
+  const enc = syncReportInputsToEncounter();
+  if (!enc) return;
+  markLocalReportDelivered(enc);
+  await downloadLocalReportPdf(state, enc);
+});
+document.getElementById('btn-print-pdf').addEventListener('click', () => {
+  const enc = syncReportInputsToEncounter();
+  if (!enc) return;
+  markLocalReportDelivered(enc);
+  printLocalReport(state, enc);
+});
+
+function populateRegionDropdown(selectedRegionId) {
+  const sel = document.getElementById('set-region-select');
+  sel.innerHTML = '';
+  for (const r of OFFICIAL_REGIONS) {
+    const opt = document.createElement('option');
+    opt.value = r.id;
+    opt.textContent = `${r.label} (${r.states})`;
+    opt.selected = r.id === selectedRegionId;
+    sel.appendChild(opt);
+  }
+}
+
+function populateCityDropdown(regionId, selectedCity) {
+  const cities = LOCATION_CATALOG[regionId] || LOCATION_CATALOG.fucsia;
+  const sel = document.getElementById('set-city-select');
+  sel.innerHTML = '';
+  const cityNames = Object.keys(cities);
+  for (const c of cityNames) {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    opt.selected = c === selectedCity;
+    sel.appendChild(opt);
+  }
+  const activeCity = sel.value || cityNames[0];
+  populateZoneDropdown(regionId, activeCity, state.profile.zone);
+}
+
+function populateZoneDropdown(regionId, cityName, selectedZone) {
+  const zones = (LOCATION_CATALOG[regionId] && LOCATION_CATALOG[regionId][cityName]) || [];
+  const sel = document.getElementById('set-zone-select');
+  sel.innerHTML = '';
+  for (const z of zones) {
+    const opt = document.createElement('option');
+    opt.value = z;
+    opt.textContent = z;
+    opt.selected = z === selectedZone;
+    sel.appendChild(opt);
+  }
+}
+
+function populateBanksDropdown(selectedBank) {
+  const sel = document.getElementById('set-pm-bank');
+  sel.innerHTML = '';
+  for (const b of VENEZUELA_BANKS) {
+    const opt = document.createElement('option');
+    opt.value = b;
+    opt.textContent = b;
+    opt.selected = b === selectedBank;
+    sel.appendChild(opt);
+  }
+}
+
+function updateSedePreviewBox() {
+  const regionId = document.getElementById('set-region-select').value || state.profile.regionId;
+  const region = getRegionById(regionId);
+  const adj = document.getElementById('set-adjective').value.trim();
+  const full = buildSedeName(regionId, adj);
+
+  document.getElementById('settings-region-states').textContent = `${region.label}: ${region.states}`;
+  document.getElementById('set-sede-preview').textContent = full;
+  const badge = document.getElementById('set-sede-badge');
+  badge.textContent = full;
+  badge.style.background = region.hex;
+  badge.style.color = region.textColor;
+}
+
+document.getElementById('set-region-select').addEventListener('change', (e) => {
+  const regionId = e.target.value;
+  populateCityDropdown(regionId, '');
+  updateSedePreviewBox();
+});
+document.getElementById('set-city-select').addEventListener('change', (e) => {
+  const regionId = document.getElementById('set-region-select').value;
+  populateZoneDropdown(regionId, e.target.value, '');
+});
+document.getElementById('set-adjective').addEventListener('input', updateSedePreviewBox);
+
+function renderSettingsView() {
+  const regionId = state.profile.regionId || 'fucsia';
+  document.getElementById('set-name').value = state.profile.name || '';
+  document.getElementById('set-email').value = state.profile.email || '';
+  populateRegionDropdown(regionId);
+  populateCityDropdown(regionId, state.profile.city || 'Caracas');
+  populateZoneDropdown(regionId, document.getElementById('set-city-select').value, state.profile.zone || 'El Paraíso');
+
+  document.getElementById('set-adjective').value = state.profile.sedeAdjective || '';
+  document.getElementById('set-venue').value = state.profile.defaultVenue || '';
+  document.getElementById('set-address').value = state.profile.defaultAddress || '';
+  document.getElementById('set-time-start').value = state.profile.defaultTimeStart || '15:00';
+  document.getElementById('set-time-end').value = state.profile.defaultTimeEnd || '17:00';
+
+  const pm = state.profile.pagoMovil || {};
+  populateBanksDropdown(pm.bank || VENEZUELA_BANKS[0]);
+  document.getElementById('set-pm-id').value = pm.idNumber || '';
+  document.getElementById('set-pm-phone').value = pm.phone || '';
+  document.getElementById('set-pm-holder').value = pm.holder || '';
+
+  const rif = state.profile.rifFile || {};
+  const rifPill = document.getElementById('set-rif-pill');
+  const rifNameEl = document.getElementById('set-rif-filename');
+  if (rif.name) {
+    rifPill.textContent = 'Cargado';
+    rifPill.className = 'status-pill status-pill--active';
+    rifNameEl.textContent = `Archivo adjunto: ${rif.name}`;
+  } else {
+    rifPill.textContent = 'Pendiente';
+    rifPill.className = 'status-pill status-pill--warn';
+    rifNameEl.textContent = 'Aún no has subido tu RIF actualizado.';
+  }
+
+  document.getElementById('set-role-label').textContent = state.profile.isRegional
+    ? 'Embajador Regional (40% del neto)'
+    : 'Embajador (35% del neto)';
+
+  updateSedePreviewBox();
+}
+
+document.getElementById('set-rif-input').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    state.profile.rifFile = {
+      name: file.name,
+      dataUrl: reader.result,
+      uploadedAt: new Date().toISOString()
+    };
+    saveState(state);
+    renderSettingsView();
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('settings-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  state.profile.name = document.getElementById('set-name').value.trim();
+  state.profile.email = document.getElementById('set-email').value.trim();
+  state.profile.regionId = document.getElementById('set-region-select').value;
+  state.profile.city = document.getElementById('set-city-select').value;
+  state.profile.zone = document.getElementById('set-zone-select').value;
+  state.profile.sedeAdjective = document.getElementById('set-adjective').value.trim();
+  state.profile.defaultVenue = document.getElementById('set-venue').value.trim();
+  state.profile.defaultAddress = document.getElementById('set-address').value.trim();
+  state.profile.defaultTimeStart = document.getElementById('set-time-start').value;
+  state.profile.defaultTimeEnd = document.getElementById('set-time-end').value;
+  state.profile.pagoMovil = {
+    bank: document.getElementById('set-pm-bank').value,
+    idNumber: document.getElementById('set-pm-id').value.trim(),
+    phone: document.getElementById('set-pm-phone').value.trim(),
+    holder: document.getElementById('set-pm-holder').value.trim()
+  };
+  state.profile.registered = true;
+  saveState(state);
+  if (isCloudEnabled()) {
+    apiPost({
+      action: 'save_profile',
+      profile: {
+        ...state.profile,
+        rifName: state.profile.rifFile?.name || '',
+        rifDataUrl: state.profile.rifFile?.dataUrl || ''
+      }
+    }).catch(() => {});
+  }
+  renderAll();
+  alert(`Cuenta, sede "${getProfileSedeName(state.profile)}" (${state.profile.city} - ${state.profile.zone}) y Pago Móvil guardados.`);
+});
+
+document.getElementById('btn-reset-demo').addEventListener('click', () => {
+  if (confirm('¿Restaurar los datos de ejemplo iniciales?')) {
+    state = resetDemoState();
+    activeEncounterId = state.encounters[0]?.id || '';
+    renderAll();
+  }
+});
+
+function openCoordinationModal() {
+  document.getElementById('coord-pin-error').textContent = '';
+  document.getElementById('coord-pin-form').classList.toggle('hidden', coordUnlocked);
+  document.getElementById('coord-controls').classList.toggle('hidden', !coordUnlocked);
+  if (coordUnlocked) syncCoordPanelFields();
+  document.getElementById('dialog-coordination').showModal();
+}
+
+function syncCoordPanelFields() {
+  document.getElementById('coord-role-select').value = state.profile.isRegional ? 'regional' : 'standard';
+  document.getElementById('coord-price-single').value = state.profile.ticketPrices.un_encuentro;
+  document.getElementById('coord-price-monthly').value = state.profile.ticketPrices.pase_mensual;
+  document.getElementById('coord-api-url').value = getAppsScriptUrl();
+  document.getElementById('coord-api-status').textContent = isCloudEnabled() ? 'Conectado a Apps Script' : 'Modo local (sin URL aún)';
+  const sel = document.getElementById('coord-encounter-select');
+  const enc = getEncounter(sel.value) || getEncounter();
+  if (enc) {
+    document.getElementById('coord-pay-date').value = enc.localPayment?.date || '';
+    document.getElementById('coord-pay-method').value = enc.localPayment?.method || '';
+    document.getElementById('coord-pay-ref').value = enc.localPayment?.reference || '';
+  }
+}
+
+document.getElementById('btn-open-coord-panel').addEventListener('click', openCoordinationModal);
+document.getElementById('btn-settings-coord').addEventListener('click', openCoordinationModal);
+document.getElementById('btn-close-coord').addEventListener('click', () => {
+  document.getElementById('dialog-coordination').close();
+});
+
+document.getElementById('coord-pin-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const pin = document.getElementById('coord-pin-input').value.trim();
+  if (pin !== COORDINATION_PIN) {
+    document.getElementById('coord-pin-error').textContent = 'PIN incorrecto. (Usa 2026 en modo demo)';
+    return;
+  }
+  coordUnlocked = true;
+  document.getElementById('coord-pin-input').value = '';
+  document.getElementById('coord-pin-form').classList.add('hidden');
+  document.getElementById('coord-controls').classList.remove('hidden');
+  syncCoordPanelFields();
+});
+
+document.getElementById('coord-role-select').addEventListener('change', (e) => {
+  state.profile.isRegional = e.target.value === 'regional';
+  saveState(state);
+  renderAll();
+});
+
+document.getElementById('coord-prices-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  state.profile.ticketPrices.un_encuentro = Number(document.getElementById('coord-price-single').value);
+  state.profile.ticketPrices.pase_mensual = Number(document.getElementById('coord-price-monthly').value);
+  saveState(state);
+  renderAll();
+  alert('Tarifas oficiales del Club actualizadas.');
+});
+
+document.getElementById('coord-api-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = document.getElementById('coord-api-url').value.trim();
+  setAppsScriptUrl(url);
+  const statusEl = document.getElementById('coord-api-status');
+  if (!url) {
+    statusEl.textContent = 'Modo local activo (URL vacía).';
+    return;
+  }
+  statusEl.textContent = 'Probando conexión...';
+  try {
+    const res = await apiGet({ action: 'ping' });
+    statusEl.textContent = res.ok ? 'Conexión exitosa con Google Apps Script.' : `Error: ${res.error || 'respuesta inválida'}`;
+  } catch (err) {
+    statusEl.textContent = `No se pudo conectar: ${err.message}`;
+  }
+});
+
+document.getElementById('coord-encounter-select').addEventListener('change', syncCoordPanelFields);
+
+document.getElementById('coord-payment-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const encId = document.getElementById('coord-encounter-select').value;
+  const enc = getEncounter(encId);
+  if (!enc) return;
+
+  enc.localPayment = {
+    status: 'synced',
+    date: document.getElementById('coord-pay-date').value.trim(),
+    method: document.getElementById('coord-pay-method').value.trim(),
+    reference: document.getElementById('coord-pay-ref').value.trim()
+  };
+  saveState(state);
+  renderAll();
+  alert('Pago de Lunes/Jueves sincronizado en el Informe y PDF.');
+});
+
+function populateCurriculumSelects() {
+  const monthSel = document.getElementById('enc-month-select');
+  monthSel.innerHTML = '';
+  for (const [key, data] of Object.entries(MONTHLY_CURRICULUM)) {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = `${data.month} · ${data.theme}`;
+    monthSel.appendChild(opt);
+  }
+  populateSessionSelect();
+}
+
+function populateSessionSelect() {
+  const monthKey = document.getElementById('enc-month-select').value;
+  const data = MONTHLY_CURRICULUM[monthKey] || MONTHLY_CURRICULUM.jun;
+  const sesSel = document.getElementById('enc-session-select');
+  sesSel.innerHTML = '';
+  data.sessions.forEach((s, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = `${s.code} · ${s.guided.slice(0, 38)}...`;
+    sesSel.appendChild(opt);
+  });
+  updateNewEncounterTitle();
+}
+
+function updateNewEncounterTitle() {
+  const monthKey = document.getElementById('enc-month-select').value;
+  const sesIdx = Number(document.getElementById('enc-session-select').value || 0);
+  const data = MONTHLY_CURRICULUM[monthKey];
+  const ses = data?.sessions[sesIdx];
+  if (data && ses) {
+    document.getElementById('enc-title').value = `${data.theme} · ${ses.code}`;
+  }
+}
+
+document.getElementById('enc-month-select').addEventListener('change', populateSessionSelect);
+document.getElementById('enc-session-select').addEventListener('change', updateNewEncounterTitle);
+
+document.getElementById('btn-new-encounter').addEventListener('click', () => {
+  populateCurriculumSelects();
+  document.getElementById('enc-venue').value = state.profile.defaultVenue || '';
+  document.getElementById('enc-address').value = state.profile.defaultAddress || '';
+  document.getElementById('enc-time-start').value = state.profile.defaultTimeStart || '15:00';
+  document.getElementById('enc-time-end').value = state.profile.defaultTimeEnd || '17:00';
+  document.getElementById('dialog-new-encounter').showModal();
+});
+document.getElementById('btn-close-new-encounter').addEventListener('click', () => {
+  document.getElementById('dialog-new-encounter').close();
+});
+
+document.getElementById('new-encounter-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = `enc-${Date.now().toString(36)}`;
+  state.encounters.unshift({
+    id,
+    title: document.getElementById('enc-title').value.trim(),
+    monthKey: document.getElementById('enc-month-select').value,
+    sessionIndex: Number(document.getElementById('enc-session-select').value || 0),
+    date: document.getElementById('enc-date').value,
+    timeStart: document.getElementById('enc-time-start').value,
+    timeEnd: document.getElementById('enc-time-end').value,
+    venue: document.getElementById('enc-venue').value.trim(),
+    address: document.getElementById('enc-address').value.trim(),
+    managerName: document.getElementById('enc-manager').value.trim(),
+    observations: '',
+    conformity: 'conforme',
+    localReportDelivered: false,
+    reportSubmitted: false,
+    reportSubmittedAt: null,
+    reportPhotoDataUrl: null,
+    localPayment: { status: 'pending', date: '', method: '', reference: '' }
+  });
+  activeEncounterId = id;
+  saveState(state);
+  document.getElementById('new-encounter-form').reset();
+  document.getElementById('dialog-new-encounter').close();
+  renderAll();
+});
+
+function openPublicSignupModal(encounterId) {
+  const enc = getEncounter(encounterId);
+  if (!enc) return;
+  const sede = getProfileSedeName(state.profile);
+  const region = getRegionById(state.profile.regionId);
+  const badge = document.getElementById('pub-sede-badge');
+  badge.textContent = `Inscripción · ${sede}`;
+  badge.style.background = region.hex;
+  badge.style.color = region.textColor;
+
+  document.getElementById('pub-class-title').textContent = enc.title;
+  document.getElementById('pub-encounter-info').textContent =
+    `${formatDateES(enc.date)} · ${formatTime12h(enc.timeStart)} a ${formatTime12h(enc.timeEnd)} · ${enc.venue}${enc.address ? ` (${enc.address})` : ''} · Embajador: ${state.profile.name}`;
+  document.getElementById('pub-ticket-result').classList.add('hidden');
+  document.getElementById('public-signup-form').classList.remove('hidden');
+  document.getElementById('public-signup-form').dataset.encounterId = enc.id;
+  document.getElementById('dialog-public-signup').showModal();
+}
+
+document.getElementById('btn-open-public-signup').addEventListener('click', () => {
+  openPublicSignupModal(activeEncounterId);
+});
+document.getElementById('btn-close-public-signup').addEventListener('click', () => {
+  document.getElementById('dialog-public-signup').close();
+});
+
+document.getElementById('public-signup-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const encId = e.currentTarget.dataset.encounterId || activeEncounterId;
+  const code = `RCC-${Math.floor(100 + Math.random() * 900)}`;
+  const reg = {
+    id: `reg-${Date.now().toString(36)}`,
+    encounterId: encId,
+    name: document.getElementById('pub-name').value.trim(),
+    contact: document.getElementById('pub-contact').value.trim(),
+    ticketType: document.getElementById('pub-ticket-type').value,
+    qrCode: code,
+    confirmedAt: new Date().toISOString(),
+    scanned: false,
+    scannedAt: null
+  };
+
+  state.registrations.unshift(reg);
+  saveState(state);
+
+  document.getElementById('public-signup-form').reset();
+  document.getElementById('public-signup-form').classList.add('hidden');
+  document.getElementById('pub-ticket-result').classList.remove('hidden');
+  document.getElementById('pub-ticket-code').textContent = `Código de ticket: ${reg.qrCode}`;
+  renderTicketQr(document.getElementById('pub-qr-canvas'), reg);
+  renderAll();
+});
+
+function checkDeepLinkSignup() {
+  const params = new URLSearchParams(window.location.search);
+  const encParam = params.get('encuentro');
+  if (params.has('sede') || params.has('inscripcion')) {
+    if (encParam && state.encounters.some((e) => e.id === encParam)) {
+      activeEncounterId = encParam;
+    }
+    openPublicSignupModal(activeEncounterId);
+  }
+}
+
+renderAll();
+checkDeepLinkSignup();
