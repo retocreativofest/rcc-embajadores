@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0B0F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RCC Embajadores" />
+  <title>Reto Creativo Club — App de Embajadores</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles/main.css" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+</head>
+<body>
+  <div id="install-banner" class="install-banner hidden" role="region" aria-label="Instalar aplicación">
+    <div class="install-banner__text">
+      <strong>Instala la App en tu teléfono</strong>
+      <span>Úsala como app nativa para escanear QR y generar reportes.</span>
+    </div>
+    <div class="install-banner__actions">
+      <button id="btn-install-pwa" class="btn btn--yellow btn--sm" type="button">Descargar App</button>
+      <button id="btn-dismiss-install" class="btn-icon" type="button" aria-label="Cerrar aviso">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <header id="app-header" class="app-header">
+    <div class="app-header__brand">
+      <div>
+        <span class="badge-club">Reto Creativo Club</span>
+        <span id="header-sede-pill" class="sede-pill">Fucsia Enamorada</span>
+      </div>
+      <h1 id="header-title">Panel del Embajador</h1>
+    </div>
+    <div class="app-header__meta">
+      <span id="header-role-pill" class="role-pill">35% Embajador</span>
+      <button id="btn-open-coord-panel" class="btn btn--ghost btn--sm" type="button" title="Panel de Coordinación">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        Coord.
+      </button>
+      <button id="btn-open-install-help" class="btn btn--ghost btn--sm" type="button" title="Descargar App">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        App
+      </button>
+    </div>
+  </header>
+
+  <main id="app-main" class="app-main">
+    <section id="view-dashboard" class="view active" aria-labelledby="tab-dashboard">
+      <div id="dashboard-quorum-alert" class="quorum-alert hidden" role="alert"></div>
+      <div id="dashboard-practice-alert" class="quorum-alert hidden" role="status"></div>
+
+      <div class="hero-card">
+        <div class="hero-card__top">
+          <div>
+            <p class="hero-card__label">Disponible para cobro (USD)</p>
+            <div class="hero-card__amount" id="monthly-usd">$0.00</div>
+            <p class="hero-card__sub" id="monthly-rule-note">
+              Comisión <strong id="commission-rate-label">35%</strong> tras restar consumo local · Liberado al enviar reporte al local y a coordinación
+            </p>
+          </div>
+          <div id="blocked-funds-box" class="blocked-funds-box hidden">
+            <div class="blocked-funds-box__lbl">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>Bloqueado</span>
+            </div>
+            <div class="blocked-funds-box__val" id="blocked-usd">$0.00</div>
+          </div>
+        </div>
+        <div class="hero-stats">
+          <div class="stat-box">
+            <span class="stat-box__val" id="stat-qr-month">0</span>
+            <span class="stat-box__lbl">QR escaneados</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box__val" id="stat-encounters-month">0</span>
+            <span class="stat-box__lbl">Encuentros</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box__val" id="stat-local-month">$0.00</span>
+            <span class="stat-box__lbl">Consumo local</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="dashboard-pm-card" class="pm-card"></div>
+
+      <article class="card">
+        <div class="card__header">
+          <div>
+            <span class="eyebrow">Próximo encuentro</span>
+            <h2 id="next-encounter-title">Cargando...</h2>
+          </div>
+          <span id="window-72h-badge" class="status-pill status-pill--active">Ventana 72h activa</span>
+        </div>
+        <div class="encounter-meta" id="next-encounter-meta"></div>
+
+        <div class="quorum-bar-wrap">
+          <div class="quorum-bar-labels">
+            <span id="next-quorum-label">0 de 8 participantes mínimos</span>
+            <span id="next-quorum-missing">Faltan 8</span>
+          </div>
+          <div class="quorum-bar-track">
+            <div id="next-quorum-fill" class="quorum-bar-fill" style="width: 0%; background: #F59E0B;"></div>
+          </div>
+        </div>
+
+        <div class="progress-row">
+          <div>
+            <strong id="next-confirmed-count">0</strong> inscritos confirmados en tiempo real
+            <span class="muted-text" id="next-72h-countdown"></span>
+          </div>
+          <div>
+            <strong id="next-scanned-count">0</strong> QR escaneados hoy
+          </div>
+        </div>
+
+        <div id="next-class-guide" class="guide-box"></div>
+
+        <div class="card__actions">
+          <button class="btn btn--primary" type="button" data-nav="scanner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-6"/></svg>
+            Escanear QR ahora
+          </button>
+          <button class="btn btn--outline" type="button" data-nav="link">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            Enviar mi link
+          </button>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card__header">
+          <div>
+            <span class="eyebrow">Desglose mensual</span>
+            <h2>Encuentros y pagos USD</h2>
+          </div>
+          <button id="btn-new-encounter" class="btn btn--yellow btn--sm" type="button">+ Nuevo encuentro</button>
+        </div>
+        <div id="encounters-list" class="list-stack"></div>
+      </article>
+    </section>
+
+    <section id="view-link" class="view" aria-labelledby="tab-link">
+      <div id="link-quorum-alert" class="quorum-alert hidden" role="alert"></div>
+
+      <article class="card card--highlight">
+        <span class="eyebrow">Link personalizado de tu sede</span>
+        <h2>Invita a tu próximo encuentro</h2>
+        <p class="muted-text">
+          Comparte este enlace único de <strong id="link-sede-label">tu sede</strong>. Cada persona que se inscriba recibirá su código QR y aparecerá en tu lista en tiempo real hasta 72 horas antes del encuentro.
+        </p>
+        <div class="link-box">
+          <input id="personal-link-input" type="text" readonly aria-label="Link personalizado del embajador" />
+          <button id="btn-copy-link" class="btn btn--primary btn--sm" type="button">Copiar</button>
+        </div>
+        <div class="card__actions">
+          <button id="btn-share-whatsapp" class="btn btn--yellow" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            Enviar por WhatsApp
+          </button>
+          <button id="btn-open-public-signup" class="btn btn--outline" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            Probar formulario público
+          </button>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card__header">
+          <div>
+            <span class="eyebrow">Tiempo real · Hasta 72h antes</span>
+            <h2>Inscripciones confirmadas</h2>
+          </div>
+          <select id="filter-encounter-select" class="select-sm" aria-label="Seleccionar encuentro"></select>
+        </div>
+        <div id="window-72h-notice" class="alert-box"></div>
+        <div id="registrations-list" class="list-stack"></div>
+      </article>
+    </section>
+
+    <section id="view-scanner" class="view" aria-labelledby="tab-scanner">
+      <article class="card">
+        <div class="card__header">
+          <div>
+            <span class="eyebrow">Validación obligatoria para pago</span>
+            <h2>Escáner QR Presencial</h2>
+          </div>
+          <select id="scanner-encounter-select" class="select-sm" aria-label="Encuentro activo para escanear"></select>
+        </div>
+
+        <p class="muted-text">
+          Solo los asistentes cuyo QR sea escaneado presencialmente durante el encuentro cuentan para el pago del local y para tu comisión en USD.
+        </p>
+
+        <div class="scanner-box">
+          <div id="qr-reader" class="qr-reader-frame"></div>
+          <div class="scanner-controls">
+            <button id="btn-start-camera" class="btn btn--primary" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              Activar cámara
+            </button>
+            <button id="btn-stop-camera" class="btn btn--outline hidden" type="button">Detener cámara</button>
+          </div>
+        </div>
+
+        <div id="scan-result-banner" class="scan-result hidden" role="status" aria-live="polite"></div>
+
+        <div class="divider-label"><span>O validar por código / prueba rápida</span></div>
+        <form id="manual-qr-form" class="inline-form">
+          <input id="manual-qr-input" type="text" placeholder="Código de ticket (ej. RCC-201)" required />
+          <button class="btn btn--yellow" type="submit">Validar QR</button>
+        </form>
+
+        <div class="quick-demo-qrs" id="quick-demo-qrs"></div>
+      </article>
+
+      <article class="card">
+        <div class="card__header">
+          <div>
+            <span class="eyebrow">Resumen en vivo del encuentro</span>
+            <h2>Conteo de asistencia</h2>
+          </div>
+        </div>
+        <div class="live-tally" id="scanner-live-tally"></div>
+      </article>
+    </section>
+
+    <section id="view-reports" class="view" aria-labelledby="tab-reports">
+      <article class="card">
+        <div class="card__header">
+          <div>
+            <span class="eyebrow">Selecciona el encuentro</span>
+            <h2>Reportes del Encuentro</h2>
+          </div>
+          <select id="report-encounter-select" class="select-sm" aria-label="Encuentro para reportar"></select>
+        </div>
+
+        <div class="subcard">
+          <div class="card__header">
+            <div>
+              <h3>Pago del Club al Local (Lunes y Jueves)</h3>
+              <p class="muted-text">Información sincronizada por Coordinación que se imprime automáticamente en la Sección 3 del PDF.</p>
+            </div>
+            <span id="report-pay-pill" class="status-pill status-pill--warn">Pendiente L/J</span>
+          </div>
+          <div class="pay-sync-grid">
+            <div class="pay-sync-cell">
+              <span>Fecha del pago</span>
+              <strong id="report-pay-date">Por confirmar</strong>
+            </div>
+            <div class="pay-sync-cell">
+              <span>Método</span>
+              <strong id="report-pay-method">—</strong>
+            </div>
+            <div class="pay-sync-cell">
+              <span>Referencia</span>
+              <strong id="report-pay-ref">—</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="subcard">
+          <div class="card__header">
+            <div>
+              <h3>Informe para el Local Aliado (PDF)</h3>
+              <p class="muted-text">Formato oficial de Reto Creativo Club (sin datos personales de asistentes). Al descargarlo o confirmarlo, se marca como entregado al local.</p>
+            </div>
+            <span id="report-local-status-pill" class="status-pill status-pill--warn">Pendiente</span>
+          </div>
+          <div class="card__actions">
+            <button id="btn-preview-pdf" class="btn btn--outline" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              Vista previa
+            </button>
+            <button id="btn-download-pdf" class="btn btn--yellow" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Descargar PDF Local
+            </button>
+            <button id="btn-print-pdf" class="btn btn--ghost" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              Imprimir
+            </button>
+          </div>
+        </div>
+
+        <form id="coordination-report-form" class="subcard">
+          <h3>Subir Reporte a Coordinación</h3>
+          <p class="muted-text">Envía el cierre del encuentro al equipo del Club el mismo día para liberar tus fondos USD.</p>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>Encargado del local</span>
+              <input id="rep-manager-name" type="text" placeholder="Nombre del encargado" required />
+            </label>
+            <label class="field">
+              <span>Estado de conformidad del local</span>
+              <select id="rep-conformity">
+                <option value="conforme">Conforme</option>
+                <option value="observaciones">Con observaciones</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Observaciones del local o del embajador</span>
+            <textarea id="rep-observations" rows="3" placeholder="Ej. Todo bien. El jugo de parchita del menú se agotó a las 4:00 p. m."></textarea>
+          </label>
+
+          <label class="field">
+            <span>Foto del informe firmado o del encuentro (opcional)</span>
+            <input id="rep-photo-input" type="file" accept="image/*" />
+          </label>
+          <div id="rep-photo-preview" class="photo-preview hidden"></div>
+
+          <div class="finance-summary" id="rep-finance-summary"></div>
+
+          <div class="card__actions">
+            <button class="btn btn--primary" type="submit">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              Subir reporte a Coordinación
+            </button>
+            <button id="btn-send-coord-email" class="btn btn--outline" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              Enviar por correo
+            </button>
+          </div>
+          <div id="coord-report-status" class="status-note"></div>
+        </form>
+      </article>
+    </section>
+
+    <section id="view-settings" class="view" aria-labelledby="tab-settings">
+      <article class="card">
+        <span class="eyebrow">Cuenta del embajador y sede</span>
+        <h2>Registro, Ubicación y Pago Móvil</h2>
+        <form id="settings-form" class="form-stack">
+          <div class="form-grid">
+            <label class="field">
+              <span>Nombre completo</span>
+              <input id="set-name" type="text" required />
+            </label>
+            <label class="field">
+              <span>Correo de tu cuenta</span>
+              <input id="set-email" type="email" required />
+            </label>
+          </div>
+
+          <div class="divider-label"><span>Región, Ciudad y Zona</span></div>
+          <div class="field">
+            <span>1. Tu Región (color asignado)</span>
+            <select id="set-region-select" required></select>
+            <small id="settings-region-states"></small>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>2. Ciudad</span>
+              <select id="set-city-select" required></select>
+            </label>
+            <label class="field">
+              <span>3. Zona</span>
+              <select id="set-zone-select" required></select>
+            </label>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>Adjetivo diferenciador de tu sede</span>
+              <input id="set-adjective" type="text" placeholder="Ej. Enamorada, Solar, Creativa" required />
+            </label>
+            <div class="field">
+              <span>Nombre oficial de tu sede</span>
+              <div class="readonly-role-box">
+                <strong id="set-sede-preview">Fucsia Enamorada</strong>
+                <span id="set-sede-badge" class="sede-pill">Fucsia Enamorada</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="divider-label"><span>Local aliado y horario habitual</span></div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Nombre del local aliado</span>
+              <input id="set-venue" type="text" placeholder="Ej. Café Ejemplo" required />
+            </label>
+            <label class="field">
+              <span>Dirección del local</span>
+              <input id="set-address" type="text" placeholder="Ej. Av. Páez, El Paraíso" required />
+            </label>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>Hora inicio habitual</span>
+              <input id="set-time-start" type="time" required />
+            </label>
+            <label class="field">
+              <span>Hora fin habitual</span>
+              <input id="set-time-end" type="time" required />
+            </label>
+          </div>
+
+          <div class="divider-label"><span>Datos de Pago Móvil del Embajador</span></div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Banco</span>
+              <select id="set-pm-bank" required></select>
+            </label>
+            <label class="field">
+              <span>Cédula / RIF</span>
+              <input id="set-pm-id" type="text" placeholder="V-24.567.890" required />
+            </label>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Teléfono Pago Móvil</span>
+              <input id="set-pm-phone" type="tel" placeholder="0414-5550192" required />
+            </label>
+            <label class="field">
+              <span>Titular (opcional)</span>
+              <input id="set-pm-holder" type="text" placeholder="Nombre del titular" />
+            </label>
+          </div>
+
+          <div class="divider-label"><span>RIF actualizado</span></div>
+          <div class="subcard">
+            <div class="card__header" style="align-items:center;">
+              <div>
+                <strong>RIF actualizado (PDF o foto)</strong>
+                <div class="muted-text">Requisito obligatorio del registro para validar tu cuenta.</div>
+              </div>
+              <span id="set-rif-pill" class="status-pill status-pill--warn">Pendiente</span>
+            </div>
+            <input id="set-rif-input" type="file" accept=".pdf,image/*" />
+            <div id="set-rif-filename" class="muted-text"></div>
+          </div>
+
+          <div class="readonly-role-box">
+            <div>
+              <strong id="set-role-label">Embajador (35% del neto)</strong>
+              <div class="muted-text">El nivel Embajador Regional (40%) solo puede asignarlo Coordinación.</div>
+            </div>
+            <button id="btn-settings-coord" class="btn btn--outline btn--sm" type="button">Coordinación</button>
+          </div>
+
+          <div class="card__actions">
+            <button class="btn btn--primary" type="submit">Guardar cuenta, RIF y Pago Móvil</button>
+            <button id="btn-reset-demo" class="btn btn--ghost" type="button">Restaurar datos demo</button>
+          </div>
+        </form>
+      </article>
+
+      <article class="card">
+        <span class="eyebrow">Instalación en tu celular</span>
+        <h2>Descargar App desde la Web</h2>
+        <p class="muted-text">
+          Esta aplicación es una <strong>PWA</strong>. Puedes instalarla sin pasar por App Store ni Play Store:
+        </p>
+        <ul class="install-steps">
+          <li><strong>Android (Chrome):</strong> Toca <em>"Descargar App"</em> o el menú ⋮ → <em>Instalar aplicación</em>.</li>
+          <li><strong>iPhone / iPad (Safari):</strong> Toca <em>Compartir</em> → <em>Agregar a pantalla de inicio</em>.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button id="tab-dashboard" class="nav-item active" type="button" data-nav="dashboard">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Pagos</span>
+    </button>
+    <button id="tab-link" class="nav-item" type="button" data-nav="link">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <span>Mi Link</span>
+    </button>
+    <button id="tab-scanner" class="nav-item nav-item--center" type="button" data-nav="scanner" aria-label="Escanear QR">
+      <span class="nav-item__center-box">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-6"/></svg>
+      </span>
+    </button>
+    <button id="tab-reports" class="nav-item" type="button" data-nav="reports">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>Reportes</span>
+    </button>
+    <button id="tab-settings" class="nav-item" type="button" data-nav="settings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>Cuenta</span>
+    </button>
+  </nav>
+
+  <dialog id="dialog-public-signup" class="modal">
+    <div class="modal__content">
+      <div class="modal__header">
+        <div>
+          <span class="badge-club" id="pub-sede-badge">Inscripción · Sede</span>
+          <h2 id="pub-class-title">Clase creativa</h2>
+        </div>
+        <button id="btn-close-public-signup" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="muted-text" id="pub-encounter-info"></p>
+
+      <form id="public-signup-form" class="form-stack">
+        <label class="field">
+          <span>Nombre y apellido</span>
+          <input id="pub-name" type="text" placeholder="Ej. Sofía Martínez" required />
+        </label>
+        <label class="field">
+          <span>Correo o WhatsApp</span>
+          <input id="pub-contact" type="text" placeholder="sofia@ejemplo.com" required />
+        </label>
+        <label class="field">
+          <span>Tipo de ticket</span>
+          <select id="pub-ticket-type">
+            <option value="un_encuentro">Un encuentro (incluye $5 consumo en local)</option>
+            <option value="pase_mensual">Pase mensual - 3 encuentros (incluye $2 consumo c/u)</option>
+          </select>
+        </label>
+        <button class="btn btn--yellow" type="submit">Confirmar inscripción y generar QR</button>
+      </form>
+
+      <div id="pub-ticket-result" class="ticket-result hidden">
+        <h3>Inscripción confirmada</h3>
+        <p>Presenta este QR al embajador al llegar al local.</p>
+        <div id="pub-qr-canvas" class="qr-output"></div>
+        <p class="ticket-code" id="pub-ticket-code"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-new-encounter" class="modal">
+    <div class="modal__content">
+      <div class="modal__header">
+        <h2>Programar Nuevo Encuentro</h2>
+        <button id="btn-close-new-encounter" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="new-encounter-form" class="form-stack">
+        <div class="form-grid">
+          <label class="field">
+            <span>Temática del mes</span>
+            <select id="enc-month-select"></select>
+          </label>
+          <label class="field">
+            <span>Sesión</span>
+            <select id="enc-session-select"></select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Título de la clase</span>
+          <input id="enc-title" type="text" required />
+        </label>
+        <div class="form-grid">
+          <label class="field">
+            <span>Fecha</span>
+            <input id="enc-date" type="date" required />
+          </label>
+          <label class="field">
+            <span>Local aliado</span>
+            <input id="enc-venue" type="text" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>Dirección del local</span>
+          <input id="enc-address" type="text" required />
+        </label>
+        <div class="form-grid">
+          <label class="field">
+            <span>Hora inicio</span>
+            <input id="enc-time-start" type="time" required />
+          </label>
+          <label class="field">
+            <span>Hora fin</span>
+            <input id="enc-time-end" type="time" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>Encargado del local (opcional)</span>
+          <input id="enc-manager" type="text" placeholder="Nombre del encargado" />
+        </label>
+        <button class="btn btn--primary" type="submit">Crear encuentro</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-coordination" class="modal">
+    <div class="modal__content">
+      <div class="modal__header">
+        <div>
+          <span class="badge-club">Solo equipo Reto Creativo Club</span>
+          <h2>Panel de Coordinación</h2>
+        </div>
+        <button id="btn-close-coord" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+      </div>
+
+      <form id="coord-pin-form" class="form-stack">
+        <p class="muted-text">Ingresa el PIN de coordinación para asignar porcentajes o sincronizar pagos de Lunes y Jueves. <em>(PIN demo: 2026)</em></p>
+        <div class="inline-form">
+          <input id="coord-pin-input" type="password" placeholder="PIN de coordinación" required />
+          <button class="btn btn--primary" type="submit">Entrar</button>
+        </div>
+        <div id="coord-pin-error" class="muted-text" style="color: var(--danger);"></div>
+      </form>
+
+      <div id="coord-controls" class="form-stack hidden">
+        <div class="subcard">
+          <h3>1. Asignar nivel del Embajador</h3>
+          <p class="muted-text">Controla el porcentaje tras restar el consumo del local.</p>
+          <select id="coord-role-select">
+            <option value="standard">Embajador (35%)</option>
+            <option value="regional">Embajador Regional (40%)</option>
+          </select>
+        </div>
+
+        <form id="coord-payment-form" class="subcard">
+          <h3>2. Sincronizar Pago al Local (Lunes / Jueves)</h3>
+          <label class="field">
+            <span>Encuentro</span>
+            <select id="coord-encounter-select"></select>
+          </label>
+          <div class="form-grid">
+            <label class="field">
+              <span>Fecha del pago (Lun / Jue)</span>
+              <input id="coord-pay-date" type="text" placeholder="Ej. 10/12/2026 (Jue)" required />
+            </label>
+            <label class="field">
+              <span>Método</span>
+              <input id="coord-pay-method" type="text" placeholder="Pago Móvil / Zelle" required />
+            </label>
+          </div>
+          <label class="field">
+            <span>Referencia</span>
+            <input id="coord-pay-ref" type="text" placeholder="#RCC-849201" required />
+          </label>
+          <button class="btn btn--yellow" type="submit">Sincronizar pago en Informe y PDF</button>
+        </form>
+
+        <form id="coord-prices-form" class="subcard">
+          <h3>3. Tarifas oficiales de tickets (USD)</h3>
+          <div class="form-grid">
+            <label class="field">
+              <span>Un encuentro (USD)</span>
+              <input id="coord-price-single" type="number" step="0.5" min="5" required />
+              <small>Consumo incluido fijo: $5.00</small>
+            </label>
+            <label class="field">
+              <span>Pase mensual por encuentro (USD)</span>
+              <input id="coord-price-monthly" type="number" step="0.5" min="2" required />
+              <small>Consumo incluido fijo: $2.00</small>
+            </label>
+          </div>
+          <button class="btn btn--primary btn--sm" type="submit">Guardar tarifas del Club</button>
+        </form>
+
+        <form id="coord-api-form" class="subcard">
+          <h3>4. Conexión Google Apps Script (Sheets + Drive)</h3>
+          <label class="field">
+            <span>URL Web App (/exec)</span>
+            <input id="coord-api-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </label>
+          <div class="card__actions">
+            <button class="btn btn--yellow btn--sm" type="submit">Guardar y probar conexión</button>
+          </div>
+          <div id="coord-api-status" class="muted-text"></div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-pdf-preview" class="modal modal--wide">
+    <div class="modal__content">
+      <div class="modal__header no-print">
+        <h2>Vista previa · Informe del Encuentro</h2>
+        <div class="modal__header-actions">
+          <button id="btn-modal-download-pdf" class="btn btn--yellow btn--sm" type="button">Descargar PDF</button>
+          <button id="btn-close-pdf-preview" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+      <div id="pdf-render-target" class="pdf-sheet-wrapper"></div>
+    </div>
+  </dialog>
+
+  <div id="pdf-print-mount" class="print-only" aria-hidden="true"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
