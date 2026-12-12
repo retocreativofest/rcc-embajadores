@@ -1,0 +1,19 @@
+{
+  "name": "Reto Creativo Club — Embajadores",
+  "short_name": "RCC Embajadores",
+  "description": "App oficial para embajadores de Reto Creativo Club: control de ingresos USD, escaneo QR presencial, inscripciones en tiempo real y reportes de encuentro.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF9FF",
+  "theme_color": "#0B0B0F",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

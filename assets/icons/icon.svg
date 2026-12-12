@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0B0B0F"/>
+  <rect x="36" y="36" width="440" height="440" rx="88" fill="none" stroke="#FFD60A" stroke-width="14"/>
+  <path d="M120 110 L132 142 L164 154 L132 166 L120 198 L108 166 L76 154 L108 142 Z" fill="#FFD60A"/>
+  <path d="M392 316 L402 342 L428 352 L402 362 L392 388 L382 362 L356 352 L382 342 Z" fill="#F0479B"/>
+  <text x="256" y="248" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="112" fill="#FFFFFF">RCC</text>
+  <rect x="128" y="292" width="256" height="54" rx="27" fill="#FFD60A"/>
+  <text x="256" y="328" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="28" fill="#0B0B0F">EMBAJADORES</text>
+</svg>
