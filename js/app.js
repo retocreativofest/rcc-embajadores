@@ -22,6 +22,7 @@ import {
   calculateMonthlyTotals,
   get72hWindowStatus,
   getMinParticipantsAlert,
+  getNextMonthDatesAlert,
   buildPersonalLink,
   formatDateES,
   formatTime12h
@@ -232,6 +233,38 @@ function renderPractice72hAlert(encounter) {
   });
 }
 
+function renderNextMonthDatesAlert() {
+  const el = document.getElementById('dashboard-monthly-dates-alert');
+  const info = getNextMonthDatesAlert(state);
+  if (!info.show) {
+    el.classList.add('hidden');
+    return;
+  }
+
+  el.className = 'quorum-alert quorum-alert--warn';
+  el.innerHTML = `
+    <div class="quorum-alert__top">
+      <div class="quorum-alert__title svg-inline">
+        ${icon('calendar', 16)}
+        <span>Confirma las 3 fechas de ${info.nextMonthName}</span>
+      </div>
+      <span class="status-pill status-pill--warn">Día 10 · ${info.loadedCount}/3</span>
+    </div>
+    <p class="muted-text" style="color: inherit;">
+      Desde el día 10 de cada mes debes confirmar las 3 nuevas fechas del siguiente mes (${info.nextMonthName}). Te faltan ${info.missing} por cargar.
+    </p>
+    <div class="card__actions">
+      <button id="btn-open-next-month-modal" class="btn btn--yellow btn--sm" type="button">
+        + Programar fecha de ${info.nextMonthName}
+      </button>
+    </div>
+  `;
+
+  el.querySelector('#btn-open-next-month-modal').addEventListener('click', () => {
+    document.getElementById('btn-new-encounter').click();
+  });
+}
+
 function renderDashboard() {
   const monthly = calculateMonthlyTotals(state);
   const ratePct = Math.round(getCommissionRate(state.profile) * 100);
@@ -268,6 +301,7 @@ function renderDashboard() {
 
   renderQuorumAlertBanner('dashboard-quorum-alert', next);
   renderPractice72hAlert(next);
+  renderNextMonthDatesAlert();
 
   if (next) {
     const fin = calculateEncounterFinance(state, next.id);
@@ -671,7 +705,7 @@ document.getElementById('btn-send-coord-email').addEventListener('click', () => 
     `Observaciones: ${enc.observations || 'Ninguna'}`
   ].join('\n');
 
-  window.location.href = `mailto:retocreativofest@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  window.location.href = `mailto:retocreativoclub@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 });
 
 function markLocalReportDelivered(enc) {
