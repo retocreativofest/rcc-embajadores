@@ -545,6 +545,15 @@ function handleQrValidation(rawCode) {
   reg.scannedAt = new Date().toISOString();
   saveState(state);
 
+  if (isCloudEnabled()) {
+    apiPost({
+      action: 'scan_qr',
+      encounterId: enc.id,
+      qrCode: reg.qrCode,
+      email: state.profile.email
+    }).catch(() => {});
+  }
+
   const fin = calculateEncounterFinance(state, enc.id);
   const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : 'Pase mensual ($2 local)';
   showScanResult(
@@ -826,13 +835,13 @@ function renderSettingsView() {
   document.getElementById('set-email').value = state.profile.email || '';
   populateRegionDropdown(regionId);
   populateCityDropdown(regionId, state.profile.city || 'Caracas');
-  populateZoneDropdown(regionId, document.getElementById('set-city-select').value, state.profile.zone || 'El Paraíso');
+  populateZoneDropdown(regionId, document.getElementById('set-city-select').value, state.profile.zone || 'Chacao');
 
   document.getElementById('set-adjective').value = state.profile.sedeAdjective || '';
   document.getElementById('set-venue').value = state.profile.defaultVenue || '';
   document.getElementById('set-address').value = state.profile.defaultAddress || '';
-  document.getElementById('set-time-start').value = state.profile.defaultTimeStart || '15:00';
-  document.getElementById('set-time-end').value = state.profile.defaultTimeEnd || '17:00';
+  document.getElementById('set-time-start').value = state.profile.defaultTimeStart || '17:30';
+  document.getElementById('set-time-end').value = state.profile.defaultTimeEnd || '19:30';
 
   const pm = state.profile.pagoMovil || {};
   populateBanksDropdown(pm.bank || VENEZUELA_BANKS[0]);
@@ -911,10 +920,11 @@ document.getElementById('settings-form').addEventListener('submit', (e) => {
 });
 
 document.getElementById('btn-reset-demo').addEventListener('click', () => {
-  if (confirm('¿Restaurar los datos de ejemplo iniciales?')) {
+  if (confirm('¿Restaurar los datos iniciales de Fucsia Creativa?')) {
     state = resetDemoState();
     activeEncounterId = state.encounters[0]?.id || '';
     renderAll();
+    syncFromCloud();
   }
 });
 
@@ -989,6 +999,7 @@ document.getElementById('coord-api-form').addEventListener('submit', async (e) =
   try {
     const res = await apiGet({ action: 'ping' });
     statusEl.textContent = res.ok ? 'Conexión exitosa con Google Apps Script.' : `Error: ${res.error || 'respuesta inválida'}`;
+    if (res.ok) syncFromCloud();
   } catch (err) {
     statusEl.textContent = `No se pudo conectar: ${err.message}`;
   }
@@ -1056,8 +1067,8 @@ document.getElementById('btn-new-encounter').addEventListener('click', () => {
   populateCurriculumSelects();
   document.getElementById('enc-venue').value = state.profile.defaultVenue || '';
   document.getElementById('enc-address').value = state.profile.defaultAddress || '';
-  document.getElementById('enc-time-start').value = state.profile.defaultTimeStart || '15:00';
-  document.getElementById('enc-time-end').value = state.profile.defaultTimeEnd || '17:00';
+  document.getElementById('enc-time-start').value = state.profile.defaultTimeStart || '17:30';
+  document.getElementById('enc-time-end').value = state.profile.defaultTimeEnd || '19:30';
   document.getElementById('dialog-new-encounter').showModal();
 });
 document.getElementById('btn-close-new-encounter').addEventListener('click', () => {
@@ -1157,5 +1168,39 @@ function checkDeepLinkSignup() {
   }
 }
 
+async function syncFromCloud() {
+  if (!isCloudEnabled()) return;
+  try {
+    const res = await apiGet({ action: 'ambassador_data', email: state.profile.email });
+    if (!res || !res.ok || !Array.isArray(res.registrations)) return;
+    const localScanned = new Map(
+      state.registrations
+        .filter((r) => r.scanned)
+        .map((r) => [`${r.encounterId}|${String(r.qrCode || '').toUpperCase()}`, r.scannedAt || new Date().toISOString()])
+    );
+    state.registrations = res.registrations.map((r) => {
+      const encId = String(r.encuentro_id || '').trim();
+      const qr = String(r.codigo_qr || '').trim().toUpperCase();
+      const key = `${encId}|${qr}`;
+      const wasLocalScanned = localScanned.has(key);
+      const remoteScanned = r.escaneado === true || String(r.escaneado || '').toLowerCase() === 'true';
+      return {
+        id: r.id || `reg-${encId}-${qr}`,
+        encounterId: encId,
+        name: r.nombre || 'Participante',
+        contact: r.contacto || '',
+        ticketType: r.tipo_ticket || 'un_encuentro',
+        qrCode: qr,
+        confirmedAt: r.confirmado_en || new Date().toISOString(),
+        scanned: Boolean(remoteScanned || wasLocalScanned),
+        scannedAt: r.escaneado_en || localScanned.get(key) || null
+      };
+    });
+    saveState(state);
+    renderAll();
+  } catch {}
+}
+
 renderAll();
 checkDeepLinkSignup();
+syncFromCloud();

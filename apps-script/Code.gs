@@ -212,8 +212,50 @@ function doGet(e) {
       const encuentros = sheetToObjects(ss.getSheetByName('Encuentros'))
         .filter((x) => !email || String(x.embajador_email).toLowerCase() === email);
       const encIds = encuentros.map((x) => x.id);
-      const inscripciones = sheetToObjects(ss.getSheetByName('Inscripciones'))
-        .filter((x) => encIds.indexOf(x.encuentro_id) !== -1);
+      const inscripcionesRaw = sheetToObjects(ss.getSheetByName('Inscripciones'));
+
+      const inscMap = {};
+      inscripcionesRaw.forEach((r) => {
+        const key = String(r.encuentro_id || '').trim() + '|' + String(r.codigo_qr || '').trim().toUpperCase();
+        inscMap[key] = r;
+      });
+
+      const seen = {};
+      const merged = [];
+
+      const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+      ventas.forEach((v) => {
+        if (String(v.estado_pago || '').trim().toLowerCase() !== 'verificado') return;
+        const qr = String(v.codigo_qr_asignado || '').trim().toUpperCase();
+        if (!qr) return;
+        const vEncIds = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+        vEncIds.forEach((encId) => {
+          const key = encId + '|' + qr;
+          if (seen[key]) return;
+          seen[key] = true;
+          const existing = inscMap[key];
+          merged.push({
+            id: (existing && existing.id) || (v.venta_id + '_' + encId),
+            encuentro_id: encId,
+            embajador_email: email || (existing && existing.embajador_email) || '',
+            nombre: v.nombre,
+            contacto: v.whatsapp || v.correo,
+            tipo_ticket: v.tipo_ticket,
+            codigo_qr: qr,
+            confirmado_en: v.fecha_registro,
+            escaneado: Boolean(existing && (existing.escaneado === true || String(existing.escaneado).toLowerCase() === 'true')),
+            escaneado_en: (existing && existing.escaneado_en) || ''
+          });
+        });
+      });
+
+      inscripcionesRaw.forEach((r) => {
+        if (encIds.length && encIds.indexOf(r.encuentro_id) === -1 && String(r.embajador_email || '').toLowerCase() !== email && email) return;
+        const key = String(r.encuentro_id || '').trim() + '|' + String(r.codigo_qr || '').trim().toUpperCase();
+        if (seen[key]) return;
+        seen[key] = true;
+        merged.push(r);
+      });
 
       return jsonOut({
         ok: true,
@@ -223,7 +265,7 @@ function doGet(e) {
         },
         profile,
         encounters: encuentros,
-        registrations: inscripciones
+        registrations: merged
       });
     }
 
@@ -472,9 +514,34 @@ function doPost(e) {
     if (action === 'scan_qr') {
       const sheet = ss.getSheetByName('Inscripciones');
       const rows = sheetToObjects(sheet);
-      const target = rows.find((r) => r.encuentro_id === payload.encounterId && String(r.codigo_qr).toUpperCase() === String(payload.qrCode).toUpperCase());
-      if (!target) return jsonOut({ ok: false, error: 'QR no encontrado' });
-      sheet.getRange(target._row, 9, 1, 2).setValues([[true, new Date().toISOString()]]);
+      const reqEncId = String(payload.encounterId || '').trim();
+      const reqQr = String(payload.qrCode || '').trim().toUpperCase();
+      const nowIso = new Date().toISOString();
+      const target = rows.find((r) => String(r.encuentro_id || '').trim() === reqEncId && String(r.codigo_qr || '').trim().toUpperCase() === reqQr);
+      if (target) {
+        sheet.getRange(target._row, 9, 1, 2).setValues([[true, nowIso]]);
+        return jsonOut({ ok: true });
+      }
+      const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+      const verifiedSale = ventas.find((v) => {
+        if (String(v.estado_pago || '').trim().toLowerCase() !== 'verificado') return false;
+        if (String(v.codigo_qr_asignado || '').trim().toUpperCase() !== reqQr) return false;
+        const encIds = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+        return encIds.indexOf(reqEncId) !== -1;
+      });
+      if (!verifiedSale) return jsonOut({ ok: false, error: 'QR no encontrado o pago no verificado' });
+      sheet.appendRow([
+        'reg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+        reqEncId,
+        payload.email || '',
+        verifiedSale.nombre,
+        verifiedSale.whatsapp || verifiedSale.correo,
+        verifiedSale.tipo_ticket,
+        reqQr,
+        verifiedSale.fecha_registro || nowIso,
+        true,
+        nowIso
+      ]);
       return jsonOut({ ok: true });
     }
 

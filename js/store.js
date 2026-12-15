@@ -1,6 +1,6 @@
 import { buildSedeName, slugifySede } from './curriculum.js';
 
-const STORAGE_KEY = 'rcc_embajadores_state_v3';
+const STORAGE_KEY = 'rcc_embajadores_state_v4';
 
 export const COORDINATION_PIN = '2026';
 export const MIN_PARTICIPANTS = 8;
@@ -10,36 +10,24 @@ export const LOCAL_CONSUMPTION = {
   pase_mensual: 2
 };
 
-function getIsoDateOffset(daysOffset) {
-  const d = new Date();
-  d.setDate(d.getDate() + daysOffset);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 function createInitialState() {
-  const futureDate = getIsoDateOffset(2);
-  const pastDate = getIsoDateOffset(-5);
-
   return {
     profile: {
-      name: 'Camila Rojas',
-      email: 'camila@ejemplo.com',
+      name: 'Stefany González',
+      email: 'stefanygonzalezgl@gmail.com',
       regionId: 'fucsia',
       city: 'Caracas',
-      zone: 'El Paraíso',
-      sedeAdjective: 'Enamorada',
-      defaultVenue: 'Café Ejemplo',
-      defaultAddress: 'Av. Páez, El Paraíso, Caracas',
-      defaultTimeStart: '15:00',
-      defaultTimeEnd: '17:00',
+      zone: 'Chacao',
+      sedeAdjective: 'Creativa',
+      defaultVenue: 'Neo Café',
+      defaultAddress: 'C.C. San Ignacio, Chacao, Caracas',
+      defaultTimeStart: '17:30',
+      defaultTimeEnd: '19:30',
       pagoMovil: {
-        bank: '0102 - Banco de Venezuela',
-        idNumber: 'V-24.567.890',
-        phone: '0414-5550192',
-        holder: 'Camila Rojas'
+        bank: '0172 - Bancamiga',
+        idNumber: '26822956',
+        phone: '0412-0390423',
+        holder: 'Stefany Gonzalez'
       },
       rifFile: {
         name: '',
@@ -50,21 +38,21 @@ function createInitialState() {
       registered: true,
       ticketPrices: {
         un_encuentro: 15,
-        pase_mensual: 12
+        pase_mensual: 10
       }
     },
     encounters: [
       {
-        id: 'enc-2',
-        title: 'Acuarela y control del agua · S1',
-        monthKey: 'jun',
+        id: '2027-01-13',
+        title: 'Acrílicos y color expresivo · S1',
+        monthKey: 'ene',
         sessionIndex: 0,
-        date: futureDate,
-        timeStart: '15:00',
-        timeEnd: '17:00',
-        venue: 'Café Ejemplo',
-        address: 'Av. Páez, El Paraíso, Caracas',
-        managerName: 'Luis Méndez',
+        date: '2027-01-13',
+        timeStart: '17:30',
+        timeEnd: '19:30',
+        venue: 'Neo Café',
+        address: 'C.C. San Ignacio, Chacao, Caracas',
+        managerName: 'Neo Café',
         observations: '',
         conformity: 'conforme',
         practicesReady: false,
@@ -80,99 +68,57 @@ function createInitialState() {
         }
       },
       {
-        id: 'enc-1',
-        title: 'Acrílicos y color expresivo · S1',
+        id: '2027-01-20',
+        title: 'Acrílicos y color expresivo · S2',
         monthKey: 'ene',
-        sessionIndex: 0,
-        date: pastDate,
-        timeStart: '15:00',
-        timeEnd: '17:00',
-        venue: 'Café Ejemplo',
-        address: 'Av. Páez, El Paraíso, Caracas',
-        managerName: 'Luis Méndez',
-        observations: 'Todo bien. El jugo de parchita del menú se agotó a las 4:00 p. m.',
+        sessionIndex: 1,
+        date: '2027-01-20',
+        timeStart: '17:30',
+        timeEnd: '19:30',
+        venue: 'Neo Café',
+        address: 'C.C. San Ignacio, Chacao, Caracas',
+        managerName: 'Neo Café',
+        observations: '',
         conformity: 'conforme',
-        practicesReady: true,
-        localReportDelivered: true,
-        reportSubmitted: true,
-        reportSubmittedAt: new Date(Date.now() - 4 * 86400000).toISOString(),
+        practicesReady: false,
+        localReportDelivered: false,
+        reportSubmitted: false,
+        reportSubmittedAt: null,
         reportPhotoDataUrl: null,
         localPayment: {
-          status: 'synced',
-          date: '10/12/2026 (Jue)',
-          method: 'Pago Móvil',
-          reference: '#RCC-849201'
+          status: 'pending',
+          date: '',
+          method: '',
+          reference: ''
+        }
+      },
+      {
+        id: '2027-01-27',
+        title: 'Acrílicos y color expresivo · S3',
+        monthKey: 'ene',
+        sessionIndex: 2,
+        date: '2027-01-27',
+        timeStart: '17:30',
+        timeEnd: '19:30',
+        venue: 'Neo Café',
+        address: 'C.C. San Ignacio, Chacao, Caracas',
+        managerName: 'Neo Café',
+        observations: '',
+        conformity: 'conforme',
+        practicesReady: false,
+        localReportDelivered: false,
+        reportSubmitted: false,
+        reportSubmittedAt: null,
+        reportPhotoDataUrl: null,
+        localPayment: {
+          status: 'pending',
+          date: '',
+          method: '',
+          reference: ''
         }
       }
     ],
-    registrations: [
-      {
-        id: 'reg-201',
-        encounterId: 'enc-2',
-        name: 'Sofía Martínez',
-        contact: 'sofia@ejemplo.com',
-        ticketType: 'un_encuentro',
-        qrCode: 'RCC-201',
-        confirmedAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-        scanned: false,
-        scannedAt: null
-      },
-      {
-        id: 'reg-202',
-        encounterId: 'enc-2',
-        name: 'Diego Herrera',
-        contact: '+58 412 555 0192',
-        ticketType: 'pase_mensual',
-        qrCode: 'RCC-202',
-        confirmedAt: new Date(Date.now() - 3600000 * 10).toISOString(),
-        scanned: false,
-        scannedAt: null
-      },
-      {
-        id: 'reg-203',
-        encounterId: 'enc-2',
-        name: 'Valentina Gómez',
-        contact: 'valen@ejemplo.com',
-        ticketType: 'un_encuentro',
-        qrCode: 'RCC-203',
-        confirmedAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-        scanned: false,
-        scannedAt: null
-      },
-      {
-        id: 'reg-101',
-        encounterId: 'enc-1',
-        name: 'Asistente 1',
-        contact: 'a1@ejemplo.com',
-        ticketType: 'un_encuentro',
-        qrCode: 'RCC-101',
-        confirmedAt: new Date(Date.now() - 86400000 * 6).toISOString(),
-        scanned: true,
-        scannedAt: new Date(Date.now() - 86400000 * 5).toISOString()
-      },
-      {
-        id: 'reg-102',
-        encounterId: 'enc-1',
-        name: 'Asistente 2',
-        contact: 'a2@ejemplo.com',
-        ticketType: 'un_encuentro',
-        qrCode: 'RCC-102',
-        confirmedAt: new Date(Date.now() - 86400000 * 6).toISOString(),
-        scanned: true,
-        scannedAt: new Date(Date.now() - 86400000 * 5).toISOString()
-      },
-      {
-        id: 'reg-103',
-        encounterId: 'enc-1',
-        name: 'Asistente 3',
-        contact: 'a3@ejemplo.com',
-        ticketType: 'pase_mensual',
-        qrCode: 'RCC-103',
-        confirmedAt: new Date(Date.now() - 86400000 * 6).toISOString(),
-        scanned: true,
-        scannedAt: new Date(Date.now() - 86400000 * 5).toISOString()
-      }
-    ]
+    registrations: []
   };
 }
 
