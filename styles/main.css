@@ -880,25 +880,76 @@ dialog.modal::backdrop { background: rgba(11, 11, 15, 0.65); }
 .quorum-bar-wrap {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  padding: 12px 14px;
 }
 .quorum-bar-labels {
   display: flex;
   justify-content: space-between;
-  font-size: 0.8rem;
-  font-weight: 700;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+.quorum-bar-missing {
+  background: var(--yellow);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
 .quorum-bar-track {
   width: 100%;
-  height: 11px;
-  background: var(--paper);
-  border: 1.5px solid var(--ink);
+  height: 22px;
+  background: var(--white);
+  border: 2px solid var(--ink);
   border-radius: 999px;
   overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(11, 11, 15, 0.08);
 }
 .quorum-bar-fill {
   height: 100%;
   transition: width 0.25s ease;
+  border-radius: 999px;
+}
+
+.ventas-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.venta-item {
+  background: var(--white);
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.venta-item__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+.venta-item__meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.venta-item__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .region-grid {

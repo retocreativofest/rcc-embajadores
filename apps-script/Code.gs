@@ -216,7 +216,7 @@ function doGet(e) {
       const v = matches[matches.length - 1];
       const verificado = String(v.estado_pago || '').toLowerCase() === 'verificado';
       const cfg = getConfigMap(ss);
-      const consumible = v.tipo_ticket === 'pase_mensual' ? '$2 USD' : '$5 USD';
+      const consumible = v.tipo_ticket === 'pase_mensual' ? '$2.50 USD' : '$5 USD';
       return jsonOut({
         ok: true,
         ventaId: v.venta_id,
@@ -232,6 +232,32 @@ function doGet(e) {
         guia_s2: verificado ? (cfg.guia_ene_s2 || '') : '',
         guia_s3: verificado ? (cfg.guia_ene_s3 || '') : ''
       });
+    }
+
+    if (action === 'ventas_pendientes') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(e.parameter.pin || '') !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
+      const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+      const pendientes = ventas
+        .filter((v) => String(v.estado_pago || '').trim().toLowerCase() === 'pendiente')
+        .map((v) => ({
+          venta_id: v.venta_id,
+          fecha_registro: v.fecha_registro,
+          reservado_hasta: v.reservado_hasta,
+          tipo_ticket: v.tipo_ticket,
+          encuentro_ids: v.encuentro_ids,
+          nombre: v.nombre,
+          correo: v.correo,
+          whatsapp: v.whatsapp,
+          monto_usd: v.monto_usd,
+          monto_bs: v.monto_bs,
+          metodo_pago: v.metodo_pago,
+          referencia_4: v.referencia_4,
+          fecha_pago: v.fecha_pago || '',
+          codigo_qr: v.codigo_qr_asignado
+        }));
+      return jsonOut({ ok: true, ventas: pendientes });
     }
 
     if (action === 'ambassador_data') {
@@ -409,7 +435,7 @@ function doPost(e) {
           ventaId,
           code,
           reservadoHasta: hasta24h.toISOString(),
-          consumible: tipo === 'pase_mensual' ? '$2 USD' : '$5 USD'
+          consumible: tipo === 'pase_mensual' ? '$2.50 USD' : '$5 USD'
         });
       } finally {
         lock.releaseLock();
@@ -453,6 +479,19 @@ function doPost(e) {
       });
 
       return jsonOut({ ok: true, qrCode, encuentros: encIds });
+    }
+
+    if (action === 'rechazar_venta') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
+
+      const ventasSheet = ss.getSheetByName('Ventas');
+      const rows = sheetToObjects(ventasSheet);
+      const v = rows.find((x) => x.venta_id === payload.ventaId);
+      if (!v) return jsonOut({ ok: false, error: 'Venta no encontrada' });
+      ventasSheet.getRange(v._row, 4).setValue('rechazado');
+      return jsonOut({ ok: true });
     }
 
     if (action === 'save_profile') {

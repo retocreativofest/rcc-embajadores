@@ -132,7 +132,7 @@
         <div class="quorum-bar-wrap">
           <div class="quorum-bar-labels">
             <span id="next-quorum-label">0 de 8 participantes mínimos</span>
-            <span id="next-quorum-missing">Faltan 8</span>
+            <span id="next-quorum-missing" class="quorum-bar-missing">Faltan 8</span>
           </div>
           <div class="quorum-bar-track">
             <div id="next-quorum-fill" class="quorum-bar-fill" style="width: 0%; background: #F59E0B;"></div>
@@ -696,6 +696,19 @@
           </div>
           <div id="coord-api-status" class="muted-text"></div>
         </form>
+
+        <div class="subcard">
+          <div class="card__header" style="align-items: center;">
+            <div>
+              <h3>5. Pagos por verificar (Web / Ventas)</h3>
+              <p class="muted-text">Aprueba preinscripciones pendientes para emitir el pase QR del participante.</p>
+            </div>
+            <button id="btn-refresh-ventas" class="btn btn--outline btn--sm" type="button">Actualizar</button>
+          </div>
+          <div id="coord-ventas-list" class="ventas-list">
+            <p class="muted-text">Abre o actualiza para consultar los pagos pendientes.</p>
+          </div>
+        </div>
       </div>
     </div>
   </dialog>

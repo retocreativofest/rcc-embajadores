@@ -327,12 +327,11 @@ export function getMinParticipantsAlert(state, encounter) {
 }
 
 export function buildPersonalLink(profile, encounterId) {
-  const base = window.location.href.split('?')[0].split('#')[0];
   const params = new URLSearchParams({
     sede: getProfileSedeSlug(profile),
     encuentro: encounterId || ''
   });
-  return `${base}?${params.toString()}`;
+  return `https://retocreativofest.com/club/?${params.toString()}#sedes`;
 }
 
 export function formatDateES(isoDate) {

@@ -41,6 +41,28 @@ let activeEncounterId = state.encounters[0]?.id || '';
 let deferredInstallPrompt = null;
 let cameraRunning = false;
 let coordUnlocked = false;
+let coordPin = '';
+
+function escHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+async function syncEncounterToCloud(enc) {
+  if (!isCloudEnabled() || !enc) return null;
+  const auth = getAuth();
+  try {
+    return await apiPost({
+      action: 'save_encounter',
+      email: auth?.email || state.profile.email,
+      clave: auth?.clave || '',
+      encounter: enc
+    });
+  } catch {
+    return null;
+  }
+}
 
 function getAuth() {
   try {
@@ -131,6 +153,47 @@ async function authenticateAndSync(email, clave) {
         un_encuentro: Number(res.config.precio_un_encuentro || state.profile.ticketPrices.un_encuentro || 15),
         pase_mensual: Number(res.config.precio_pase_mensual || state.profile.ticketPrices.pase_mensual || 10)
       };
+    }
+
+    if (Array.isArray(res.encounters) && res.encounters.length > 0) {
+      const localMap = new Map(state.encounters.map((e) => [e.id, e]));
+      const remoteIds = new Set();
+      const mergedEncs = res.encounters.map((r) => {
+        const id = String(r.id || '').trim();
+        remoteIds.add(id);
+        const loc = localMap.get(id) || {};
+        const dateVal = r.fecha instanceof Date
+          ? r.fecha.toISOString().slice(0, 10)
+          : String(r.fecha || loc.date || '').slice(0, 10);
+        return {
+          ...loc,
+          id,
+          title: r.titulo || loc.title || 'Encuentro',
+          monthKey: r.mes_key || loc.monthKey || 'ene',
+          sessionIndex: Number(r.sesion_idx ?? loc.sessionIndex ?? 0),
+          date: dateVal,
+          timeStart: String(r.hora_inicio || loc.timeStart || '17:30').slice(0, 5),
+          timeEnd: String(r.hora_fin || loc.timeEnd || '19:30').slice(0, 5),
+          venue: r.local || loc.venue || state.profile.defaultVenue,
+          address: r.direccion || loc.address || state.profile.defaultAddress,
+          managerName: r.encargado || loc.managerName || '',
+          observations: r.observaciones || loc.observations || '',
+          conformity: r.conformidad || loc.conformity || 'conforme',
+          practicesReady: Boolean(r.practicas_listas === true || String(r.practicas_listas).toLowerCase() === 'true' || loc.practicesReady),
+          localReportDelivered: Boolean(r.informe_local_entregado === true || String(r.informe_local_entregado).toLowerCase() === 'true' || loc.localReportDelivered),
+          reportSubmitted: Boolean(r.reporte_coord_enviado === true || String(r.reporte_coord_enviado).toLowerCase() === 'true' || loc.reportSubmitted),
+          reportSubmittedAt: r.reporte_coord_en || loc.reportSubmittedAt || null,
+          reportPhotoDataUrl: r.foto_reporte_url || loc.reportPhotoDataUrl || null,
+          localPayment: {
+            status: r.pago_lj_estado || loc.localPayment?.status || 'pending',
+            date: r.pago_lj_fecha || loc.localPayment?.date || '',
+            method: r.pago_lj_metodo || loc.localPayment?.method || '',
+            reference: r.pago_lj_ref || loc.localPayment?.reference || ''
+          }
+        };
+      });
+      const localOnly = state.encounters.filter((e) => !remoteIds.has(e.id));
+      state.encounters = [...mergedEncs, ...localOnly];
     }
 
     if (Array.isArray(res.registrations)) {
@@ -382,6 +445,7 @@ function renderPractice72hAlert(encounter) {
   el.querySelector('#btn-toggle-practice-ready').addEventListener('click', () => {
     encounter.practicesReady = !encounter.practicesReady;
     saveState(state);
+    syncEncounterToCloud(encounter);
     renderPractice72hAlert(encounter);
   });
 }
@@ -828,13 +892,18 @@ document.getElementById('rep-photo-input').addEventListener('change', (e) => {
   reader.readAsDataURL(file);
 });
 
-document.getElementById('coordination-report-form').addEventListener('submit', (e) => {
+document.getElementById('coordination-report-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const enc = syncReportInputsToEncounter();
   if (!enc) return;
   enc.reportSubmitted = true;
   enc.reportSubmittedAt = new Date().toISOString();
   saveState(state);
+  const cloudRes = await syncEncounterToCloud(enc);
+  if (cloudRes?.photoUrl) {
+    enc.reportPhotoDataUrl = cloudRes.photoUrl;
+    saveState(state);
+  }
   renderAll();
   alert(
     enc.localReportDelivered
@@ -875,6 +944,7 @@ document.getElementById('btn-send-coord-email').addEventListener('click', () => 
 function markLocalReportDelivered(enc) {
   enc.localReportDelivered = true;
   saveState(state);
+  syncEncounterToCloud(enc);
   renderAll();
 }
 
@@ -1090,7 +1160,10 @@ function openCoordinationModal() {
   document.getElementById('coord-pin-error').textContent = '';
   document.getElementById('coord-pin-form').classList.toggle('hidden', coordUnlocked);
   document.getElementById('coord-controls').classList.toggle('hidden', !coordUnlocked);
-  if (coordUnlocked) syncCoordPanelFields();
+  if (coordUnlocked) {
+    syncCoordPanelFields();
+    loadPendingVentas();
+  }
   document.getElementById('dialog-coordination').showModal();
 }
 
@@ -1122,16 +1195,116 @@ document.getElementById('coord-pin-form').addEventListener('submit', (e) => {
     document.getElementById('coord-pin-error').textContent = 'PIN incorrecto. (Usa 2026 en modo demo)';
     return;
   }
+  coordPin = pin;
   coordUnlocked = true;
   document.getElementById('coord-pin-input').value = '';
   document.getElementById('coord-pin-form').classList.add('hidden');
   document.getElementById('coord-controls').classList.remove('hidden');
   syncCoordPanelFields();
+  loadPendingVentas();
 });
+
+async function loadPendingVentas() {
+  const listEl = document.getElementById('coord-ventas-list');
+  if (!listEl) return;
+  if (!isCloudEnabled() || !coordPin) {
+    listEl.innerHTML = '<p class="muted-text">Conecta Google Apps Script para consultar los pagos pendientes.</p>';
+    return;
+  }
+  listEl.innerHTML = '<p class="muted-text">Consultando pagos pendientes…</p>';
+  try {
+    const res = await apiGet({ action: 'ventas_pendientes', pin: coordPin });
+    if (!res || !res.ok) {
+      listEl.innerHTML = `<p class="muted-text">${escHtml(res?.error || 'No se pudieron cargar los pagos.')}</p>`;
+      return;
+    }
+    const ventas = res.ventas || [];
+    if (!ventas.length) {
+      listEl.innerHTML = '<p class="muted-text">No hay pagos pendientes por verificar en este momento.</p>';
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const v of ventas) {
+      const card = document.createElement('div');
+      card.className = 'venta-item';
+      const ticketLbl = v.tipo_ticket === 'pase_mensual' ? 'Pase mensual ($30)' : 'Una sesión ($15)';
+      card.innerHTML = `
+        <div class="venta-item__top">
+          <span>${escHtml(v.nombre)} · ${escHtml(v.codigo_qr || v.venta_id)}</span>
+          <span class="status-pill status-pill--warn">*${escHtml(v.referencia_4 || '—')}</span>
+        </div>
+        <div class="venta-item__meta">
+          ${escHtml(ticketLbl)} · Fechas: ${escHtml(v.encuentro_ids)}<br>
+          ${escHtml(v.metodo_pago)} · $${escHtml(v.monto_usd)} USD${v.monto_bs ? ` (Bs. ${escHtml(v.monto_bs)})` : ''}${v.fecha_pago ? ` · Fecha pago: ${escHtml(v.fecha_pago)}` : ''}<br>
+          ${escHtml(v.correo)} · ${escHtml(v.whatsapp)}
+        </div>
+        <div class="venta-item__actions">
+          <button type="button" class="btn btn--primary btn--sm" data-approve="${escHtml(v.venta_id)}">Aprobar y emitir QR</button>
+          <button type="button" class="btn btn--outline btn--sm" data-reject="${escHtml(v.venta_id)}">Rechazar</button>
+        </div>
+      `;
+      card.querySelector('[data-approve]').addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Aprobando…';
+        const auth = getAuth();
+        try {
+          const r = await apiPost({
+            action: 'verificar_venta',
+            pin: coordPin,
+            ventaId: v.venta_id,
+            embajadorEmail: auth?.email || state.profile.email
+          });
+          if (r && r.ok) {
+            await loadPendingVentas();
+            if (auth) await authenticateAndSync(auth.email, auth.clave);
+          } else {
+            alert(r?.error || 'No se pudo aprobar el pago.');
+            btn.disabled = false;
+            btn.textContent = 'Aprobar y emitir QR';
+          }
+        } catch {
+          alert('Error de conexión al aprobar.');
+          btn.disabled = false;
+          btn.textContent = 'Aprobar y emitir QR';
+        }
+      });
+      card.querySelector('[data-reject]').addEventListener('click', async (ev) => {
+        if (!confirm(`¿Rechazar el pago de ${v.nombre}?`)) return;
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          const r = await apiPost({ action: 'rechazar_venta', pin: coordPin, ventaId: v.venta_id });
+          if (r && r.ok) await loadPendingVentas();
+          else {
+            alert(r?.error || 'No se pudo rechazar.');
+            btn.disabled = false;
+          }
+        } catch {
+          btn.disabled = false;
+        }
+      });
+      listEl.appendChild(card);
+    }
+  } catch {
+    listEl.innerHTML = '<p class="muted-text">Error de conexión al consultar Ventas.</p>';
+  }
+}
+
+document.getElementById('btn-refresh-ventas')?.addEventListener('click', loadPendingVentas);
 
 document.getElementById('coord-role-select').addEventListener('change', (e) => {
   state.profile.isRegional = e.target.value === 'regional';
   saveState(state);
+  if (isCloudEnabled() && coordPin) {
+    const auth = getAuth();
+    apiPost({
+      action: 'coord_update',
+      pin: coordPin,
+      email: auth?.email || state.profile.email,
+      isRegional: state.profile.isRegional
+    }).catch(() => {});
+  }
   renderAll();
 });
 
@@ -1140,6 +1313,13 @@ document.getElementById('coord-prices-form').addEventListener('submit', (e) => {
   state.profile.ticketPrices.un_encuentro = Number(document.getElementById('coord-price-single').value);
   state.profile.ticketPrices.pase_mensual = Number(document.getElementById('coord-price-monthly').value);
   saveState(state);
+  if (isCloudEnabled() && coordPin) {
+    apiPost({
+      action: 'coord_update',
+      pin: coordPin,
+      ticketPrices: state.profile.ticketPrices
+    }).catch(() => {});
+  }
   renderAll();
   alert('Tarifas oficiales del Club actualizadas.');
 });
@@ -1179,6 +1359,14 @@ document.getElementById('coord-payment-form').addEventListener('submit', (e) => 
     reference: document.getElementById('coord-pay-ref').value.trim()
   };
   saveState(state);
+  if (isCloudEnabled() && coordPin) {
+    apiPost({
+      action: 'coord_update',
+      pin: coordPin,
+      encounterId: enc.id,
+      localPayment: enc.localPayment
+    }).catch(() => {});
+  }
   renderAll();
   alert('Pago de Lunes/Jueves sincronizado en el Informe y PDF.');
 });
@@ -1237,7 +1425,7 @@ document.getElementById('btn-close-new-encounter').addEventListener('click', () 
 document.getElementById('new-encounter-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const id = `enc-${Date.now().toString(36)}`;
-  state.encounters.unshift({
+  const newEnc = {
     id,
     title: document.getElementById('enc-title').value.trim(),
     monthKey: document.getElementById('enc-month-select').value,
@@ -1255,9 +1443,11 @@ document.getElementById('new-encounter-form').addEventListener('submit', (e) => 
     reportSubmittedAt: null,
     reportPhotoDataUrl: null,
     localPayment: { status: 'pending', date: '', method: '', reference: '' }
-  });
+  };
+  state.encounters.unshift(newEnc);
   activeEncounterId = id;
   saveState(state);
+  syncEncounterToCloud(newEnc);
   document.getElementById('new-encounter-form').reset();
   document.getElementById('dialog-new-encounter').close();
   renderAll();
@@ -1307,6 +1497,14 @@ document.getElementById('public-signup-form').addEventListener('submit', (e) => 
 
   state.registrations.unshift(reg);
   saveState(state);
+  if (isCloudEnabled()) {
+    const auth = getAuth();
+    apiPost({
+      action: 'public_signup',
+      email: auth?.email || state.profile.email,
+      registration: reg
+    }).catch(() => {});
+  }
 
   document.getElementById('public-signup-form').reset();
   document.getElementById('public-signup-form').classList.add('hidden');
