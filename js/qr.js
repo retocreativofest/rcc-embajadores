@@ -56,6 +56,21 @@ export async function stopQrCamera() {
   }
 }
 
+export async function scanQrFromFile(file) {
+  if (typeof window.Html5Qrcode === 'undefined') {
+    throw new Error('La librería de escáner QR no cargó aún.');
+  }
+  const fileQr = new window.Html5Qrcode('qr-file-reader');
+  try {
+    const decodedText = await fileQr.scanFile(file, false);
+    const code = parseQrPayload(decodedText);
+    if (!code) throw new Error('No se encontró un código válido en el QR.');
+    return code;
+  } finally {
+    try { fileQr.clear(); } catch {}
+  }
+}
+
 export function renderTicketQr(containerEl, registration) {
   containerEl.innerHTML = '';
   const payload = JSON.stringify({

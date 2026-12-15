@@ -122,27 +122,21 @@ function verifyAmbassadorAuth_(ss, email, clave) {
   if (!normEmail || !normClave) {
     return { ok: false, unauthorized: true, error: 'Ingresa tu correo y tu clave de embajador.' };
   }
-  const cfg = getConfigMap(ss);
-  const fallbackKey = String(cfg.clave_embajadores || cfg.pin_coordinacion || DEFAULT_COORD_PIN).trim();
   const embajadores = sheetToObjects(ss.getSheetByName('Embajadores'))
     .filter((x) => String(x.email || '').trim() !== '');
 
-  if (embajadores.length > 0) {
-    const row = embajadores.find((x) => String(x.email || '').trim().toLowerCase() === normEmail);
-    if (!row) {
-      return { ok: false, unauthorized: true, error: 'Este correo no está registrado como embajador.' };
-    }
-    const expected = String(row.clave_acceso || '').trim() || fallbackKey;
-    if (normClave !== expected) {
-      return { ok: false, unauthorized: true, error: 'Clave incorrecta.' };
-    }
-    return { ok: true, profile: row };
+  const row = embajadores.find((x) => String(x.email || '').trim().toLowerCase() === normEmail);
+  if (!row) {
+    return { ok: false, unauthorized: true, error: 'Este correo no está autorizado como embajador. Solicita tu acceso a Coordinación.' };
   }
-
-  if (normClave !== fallbackKey) {
+  const expected = String(row.clave_acceso || '').trim();
+  if (!expected) {
+    return { ok: false, unauthorized: true, error: 'Tu cuenta aún no tiene clave asignada. Solicítala a Coordinación.' };
+  }
+  if (normClave !== expected) {
     return { ok: false, unauthorized: true, error: 'Clave incorrecta.' };
   }
-  return { ok: true, profile: null };
+  return { ok: true, profile: row };
 }
 
 function getDisponibilidad_(ss) {
@@ -258,6 +252,24 @@ function doGet(e) {
           codigo_qr: v.codigo_qr_asignado
         }));
       return jsonOut({ ok: true, ventas: pendientes });
+    }
+
+    if (action === 'list_ambassadors') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(e.parameter.pin || '') !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
+      const list = sheetToObjects(ss.getSheetByName('Embajadores'))
+        .filter((x) => String(x.email || '').trim() !== '')
+        .map((x) => ({
+          id: x.id,
+          email: x.email,
+          nombre: x.nombre,
+          region_id: x.region_id,
+          adjetivo_sede: x.adjetivo_sede,
+          es_regional_40: Boolean(x.es_regional_40 === true || String(x.es_regional_40).toLowerCase() === 'true'),
+          tiene_clave: Boolean(String(x.clave_acceso || '').trim())
+        }));
+      return jsonOut({ ok: true, ambassadors: list });
     }
 
     if (action === 'ambassador_data') {
@@ -492,6 +504,50 @@ function doPost(e) {
       if (!v) return jsonOut({ ok: false, error: 'Venta no encontrada' });
       ventasSheet.getRange(v._row, 4).setValue('rechazado');
       return jsonOut({ ok: true });
+    }
+
+    if (action === 'upsert_ambassador') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
+
+      const normEmail = String(payload.email || '').trim().toLowerCase();
+      const claveAcceso = String(payload.claveAcceso || '').trim();
+      if (!normEmail) return jsonOut({ ok: false, error: 'El correo del embajador es obligatorio.' });
+
+      const sheet = ss.getSheetByName('Embajadores');
+      if (sheet.getLastRow() >= 1 && sheet.getLastColumn() < 20) {
+        sheet.getRange(1, 20).setValue('clave_acceso');
+      }
+      const rows = sheetToObjects(sheet);
+      const existing = rows.find((r) => String(r.email || '').trim().toLowerCase() === normEmail);
+      const nowIso = new Date().toISOString();
+
+      if (existing) {
+        if (payload.nombre !== undefined) sheet.getRange(existing._row, 3).setValue(String(payload.nombre || '').trim());
+        if (payload.regionId !== undefined) sheet.getRange(existing._row, 4).setValue(String(payload.regionId || 'fucsia').trim());
+        if (payload.sedeAdjective !== undefined) sheet.getRange(existing._row, 7).setValue(String(payload.sedeAdjective || '').trim());
+        sheet.getRange(existing._row, 19).setValue(nowIso);
+        if (claveAcceso) sheet.getRange(existing._row, 20).setValue(claveAcceso);
+        return jsonOut({ ok: true, updated: true });
+      }
+
+      if (!claveAcceso) {
+        return jsonOut({ ok: false, error: 'Asigna una clave de acceso para el nuevo embajador.' });
+      }
+      sheet.appendRow([
+        'emb-' + Date.now().toString(36),
+        normEmail,
+        String(payload.nombre || '').trim(),
+        String(payload.regionId || 'fucsia').trim(),
+        '', '',
+        String(payload.sedeAdjective || '').trim(),
+        '', '', '', '', '', '', '', '', '', '',
+        false,
+        nowIso,
+        claveAcceso
+      ]);
+      return jsonOut({ ok: true, created: true });
     }
 
     if (action === 'save_profile') {

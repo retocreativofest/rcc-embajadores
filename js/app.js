@@ -27,7 +27,7 @@ import {
   formatDateES,
   formatTime12h
 } from './store.js';
-import { startQrCamera, stopQrCamera, renderTicketQr } from './qr.js';
+import { startQrCamera, stopQrCamera, scanQrFromFile, renderTicketQr } from './qr.js';
 import {
   buildLocalReportHtml,
   downloadLocalReportPdf,
@@ -726,6 +726,22 @@ document.getElementById('btn-stop-camera').addEventListener('click', async () =>
   toggleCameraButtons(false);
 });
 
+document.getElementById('btn-scan-image')?.addEventListener('click', () => {
+  document.getElementById('qr-image-input')?.click();
+});
+
+document.getElementById('qr-image-input')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const code = await scanQrFromFile(file);
+    handleQrValidation(code);
+  } catch {
+    showScanResult('No se detectó un QR válido en esa imagen. Prueba con una captura más nítida o usa el código manual.', false);
+  }
+});
+
 document.getElementById('manual-qr-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const input = document.getElementById('manual-qr-input');
@@ -1163,6 +1179,7 @@ function openCoordinationModal() {
   if (coordUnlocked) {
     syncCoordPanelFields();
     loadPendingVentas();
+    loadAuthorizedAmbassadors();
   }
   document.getElementById('dialog-coordination').showModal();
 }
@@ -1202,6 +1219,77 @@ document.getElementById('coord-pin-form').addEventListener('submit', (e) => {
   document.getElementById('coord-controls').classList.remove('hidden');
   syncCoordPanelFields();
   loadPendingVentas();
+  loadAuthorizedAmbassadors();
+});
+
+async function loadAuthorizedAmbassadors() {
+  const listEl = document.getElementById('coord-ambassadors-list');
+  if (!listEl) return;
+  if (!isCloudEnabled() || !coordPin) {
+    listEl.innerHTML = '<p class="muted-text">Conecta Google Apps Script para ver los embajadores autorizados.</p>';
+    return;
+  }
+  listEl.innerHTML = '<p class="muted-text">Consultando embajadores…</p>';
+  try {
+    const res = await apiGet({ action: 'list_ambassadors', pin: coordPin });
+    if (!res || !res.ok) {
+      listEl.innerHTML = `<p class="muted-text">${escHtml(res?.error || 'No se pudo cargar la lista.')}</p>`;
+      return;
+    }
+    const list = res.ambassadors || [];
+    if (!list.length) {
+      listEl.innerHTML = '<p class="muted-text">Aún no hay embajadores autorizados en la hoja.</p>';
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const a of list) {
+      const row = document.createElement('div');
+      row.className = 'venta-item';
+      row.innerHTML = `
+        <div class="venta-item__top">
+          <span>${escHtml(a.nombre || a.email)}</span>
+          <span class="status-pill ${a.tiene_clave ? 'status-pill--active' : 'status-pill--warn'}">${a.tiene_clave ? 'Clave activa' : 'Sin clave'}</span>
+        </div>
+        <div class="venta-item__meta">${escHtml(a.email)} · Región ${escHtml(a.region_id || 'fucsia')}${a.es_regional_40 ? ' · Regional 40%' : ''}</div>
+      `;
+      listEl.appendChild(row);
+    }
+  } catch {
+    listEl.innerHTML = '<p class="muted-text">Error de conexión al consultar Embajadores.</p>';
+  }
+}
+
+document.getElementById('btn-refresh-ambassadors')?.addEventListener('click', loadAuthorizedAmbassadors);
+
+document.getElementById('coord-ambassador-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!isCloudEnabled() || !coordPin) {
+    alert('Conecta Google Apps Script primero.');
+    return;
+  }
+  const email = document.getElementById('coord-amb-email').value.trim().toLowerCase();
+  const nombre = document.getElementById('coord-amb-name').value.trim();
+  const regionId = document.getElementById('coord-amb-region').value;
+  const claveAcceso = document.getElementById('coord-amb-clave').value.trim();
+  try {
+    const res = await apiPost({
+      action: 'upsert_ambassador',
+      pin: coordPin,
+      email,
+      nombre,
+      regionId,
+      claveAcceso
+    });
+    if (res && res.ok) {
+      document.getElementById('coord-ambassador-form').reset();
+      await loadAuthorizedAmbassadors();
+      alert(res.created ? 'Embajador autorizado y clave guardada.' : 'Datos/clave de embajador actualizados.');
+    } else {
+      alert(res?.error || 'No se pudo guardar el embajador.');
+    }
+  } catch {
+    alert('Error de conexión al guardar el embajador.');
+  }
 });
 
 async function loadPendingVentas() {

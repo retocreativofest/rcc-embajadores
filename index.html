@@ -229,12 +229,15 @@
 
         <div class="scanner-box">
           <div id="qr-reader" class="qr-reader-frame"></div>
+          <div id="qr-file-reader" class="hidden" aria-hidden="true"></div>
           <div class="scanner-controls">
             <button id="btn-start-camera" class="btn btn--primary" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
               Activar cámara
             </button>
             <button id="btn-stop-camera" class="btn btn--outline hidden" type="button">Detener cámara</button>
+            <button id="btn-scan-image" class="btn btn--outline" type="button">Escanear desde imagen</button>
+            <input id="qr-image-input" type="file" accept="image/*" class="hidden" />
           </div>
         </div>
 
@@ -709,6 +712,43 @@
             <p class="muted-text">Abre o actualiza para consultar los pagos pendientes.</p>
           </div>
         </div>
+
+        <form id="coord-ambassador-form" class="subcard">
+          <h3>6. Embajadores autorizados y claves</h3>
+          <p class="muted-text">Solo los correos registrados aquí con su clave pueden entrar a la App de Embajadores.</p>
+          <div class="form-grid">
+            <label class="field">
+              <span>Correo del embajador *</span>
+              <input id="coord-amb-email" type="email" placeholder="embajador@correo.com" required />
+            </label>
+            <label class="field">
+              <span>Nombre completo</span>
+              <input id="coord-amb-name" type="text" placeholder="Ej. Stefany González" />
+            </label>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Región</span>
+              <select id="coord-amb-region">
+                <option value="fucsia">Fucsia</option>
+                <option value="naranja">Naranja</option>
+                <option value="amarilla">Amarilla</option>
+                <option value="verde">Verde</option>
+                <option value="azul">Azul</option>
+                <option value="morada">Morada</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Clave de acceso (nueva o actualizar)</span>
+              <input id="coord-amb-clave" type="text" placeholder="Ej. RCF-2027-STEF" />
+            </label>
+          </div>
+          <div class="card__actions">
+            <button class="btn btn--primary btn--sm" type="submit">Guardar embajador y clave</button>
+            <button id="btn-refresh-ambassadors" class="btn btn--outline btn--sm" type="button">Actualizar lista</button>
+          </div>
+          <div id="coord-ambassadors-list" class="ventas-list"></div>
+        </form>
       </div>
     </div>
   </dialog>
