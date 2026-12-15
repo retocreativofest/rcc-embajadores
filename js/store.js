@@ -1,6 +1,6 @@
 import { buildSedeName, slugifySede } from './curriculum.js';
 
-const STORAGE_KEY = 'rcc_embajadores_state_v4';
+const STORAGE_KEY = 'rcc_embajadores_state_v5';
 
 export const COORDINATION_PIN = '2026';
 export const MIN_PARTICIPANTS = 8;
@@ -13,8 +13,8 @@ export const LOCAL_CONSUMPTION = {
 function createInitialState() {
   return {
     profile: {
-      name: 'Stefany González',
-      email: 'stefanygonzalezgl@gmail.com',
+      name: '',
+      email: '',
       regionId: 'fucsia',
       city: 'Caracas',
       zone: 'Chacao',
@@ -25,9 +25,9 @@ function createInitialState() {
       defaultTimeEnd: '19:30',
       pagoMovil: {
         bank: '0172 - Bancamiga',
-        idNumber: '26822956',
-        phone: '0412-0390423',
-        holder: 'Stefany Gonzalez'
+        idNumber: '',
+        phone: '',
+        holder: ''
       },
       rifFile: {
         name: '',
@@ -35,7 +35,7 @@ function createInitialState() {
         uploadedAt: null
       },
       isRegional: false,
-      registered: true,
+      registered: false,
       ticketPrices: {
         un_encuentro: 15,
         pase_mensual: 10

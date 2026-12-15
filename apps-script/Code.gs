@@ -21,6 +21,7 @@ function setup() {
     ['precio_pase_mensual', 10],
     ['consumo_local_real', 2.5],
     ['pin_coordinacion', DEFAULT_COORD_PIN],
+    ['clave_embajadores', ''],
     ['correo_notificacion', ''],
     ['guia_ene_s1', ''],
     ['guia_ene_s2', ''],
@@ -30,7 +31,7 @@ function setup() {
     'id', 'email', 'nombre', 'region_id', 'ciudad', 'zona', 'adjetivo_sede',
     'local_nombre', 'local_direccion', 'hora_inicio', 'hora_fin',
     'pm_banco', 'pm_cedula', 'pm_telefono', 'pm_titular',
-    'rif_nombre', 'rif_url', 'es_regional_40', 'actualizado_en'
+    'rif_nombre', 'rif_url', 'es_regional_40', 'actualizado_en', 'clave_acceso'
   ]);
   ensureSheet(ss, 'Encuentros', [
     'id', 'embajador_email', 'titulo', 'mes_key', 'sesion_idx', 'fecha',
@@ -113,6 +114,35 @@ function getConfigMap(ss) {
   const map = {};
   rows.forEach((r) => { map[r.clave] = r.valor; });
   return map;
+}
+
+function verifyAmbassadorAuth_(ss, email, clave) {
+  const normEmail = String(email || '').trim().toLowerCase();
+  const normClave = String(clave || '').trim();
+  if (!normEmail || !normClave) {
+    return { ok: false, unauthorized: true, error: 'Ingresa tu correo y tu clave de embajador.' };
+  }
+  const cfg = getConfigMap(ss);
+  const fallbackKey = String(cfg.clave_embajadores || cfg.pin_coordinacion || DEFAULT_COORD_PIN).trim();
+  const embajadores = sheetToObjects(ss.getSheetByName('Embajadores'))
+    .filter((x) => String(x.email || '').trim() !== '');
+
+  if (embajadores.length > 0) {
+    const row = embajadores.find((x) => String(x.email || '').trim().toLowerCase() === normEmail);
+    if (!row) {
+      return { ok: false, unauthorized: true, error: 'Este correo no está registrado como embajador.' };
+    }
+    const expected = String(row.clave_acceso || '').trim() || fallbackKey;
+    if (normClave !== expected) {
+      return { ok: false, unauthorized: true, error: 'Clave incorrecta.' };
+    }
+    return { ok: true, profile: row };
+  }
+
+  if (normClave !== fallbackKey) {
+    return { ok: false, unauthorized: true, error: 'Clave incorrecta.' };
+  }
+  return { ok: true, profile: null };
 }
 
 function getDisponibilidad_(ss) {
@@ -206,9 +236,12 @@ function doGet(e) {
 
     if (action === 'ambassador_data') {
       const email = String(e.parameter.email || '').trim().toLowerCase();
+      const clave = String(e.parameter.clave || '').trim();
+      const auth = verifyAmbassadorAuth_(ss, email, clave);
+      if (!auth.ok) return jsonOut(auth);
+
       const cfg = getConfigMap(ss);
-      const embajadores = sheetToObjects(ss.getSheetByName('Embajadores'));
-      const profile = embajadores.find((x) => String(x.email).toLowerCase() === email) || null;
+      const profile = auth.profile ? Object.assign({}, auth.profile, { clave_acceso: '' }) : null;
       const encuentros = sheetToObjects(ss.getSheetByName('Encuentros'))
         .filter((x) => !email || String(x.embajador_email).toLowerCase() === email);
       const encIds = encuentros.map((x) => x.id);
@@ -416,7 +449,13 @@ function doPost(e) {
 
     if (action === 'save_profile') {
       const p = payload.profile || {};
+      const auth = verifyAmbassadorAuth_(ss, p.email, payload.clave);
+      if (!auth.ok) return jsonOut(auth);
+
       const sheet = ss.getSheetByName('Embajadores');
+      if (sheet.getLastRow() >= 1 && sheet.getLastColumn() < 20) {
+        sheet.getRange(1, 20).setValue('clave_acceso');
+      }
       const rows = sheetToObjects(sheet);
       const existing = rows.find((r) => String(r.email).toLowerCase() === String(p.email || '').toLowerCase());
       const rifUrl = p.rifDataUrl ? saveBase64ToDrive(p.rifDataUrl, 'RIF_' + (p.email || 'embajador') + '_' + (p.rifName || 'rif')) : (existing ? existing.rif_url : '');
@@ -440,7 +479,8 @@ function doPost(e) {
         p.rifName || (existing ? existing.rif_nombre : ''),
         rifUrl,
         existing ? existing.es_regional_40 : false,
-        new Date().toISOString()
+        new Date().toISOString(),
+        existing ? (existing.clave_acceso || '') : String(payload.clave || '').trim()
       ];
 
       if (existing) {
@@ -452,6 +492,9 @@ function doPost(e) {
     }
 
     if (action === 'save_encounter') {
+      const auth = verifyAmbassadorAuth_(ss, payload.email, payload.clave);
+      if (!auth.ok) return jsonOut(auth);
+
       const enc = payload.encounter || {};
       const sheet = ss.getSheetByName('Encuentros');
       const rows = sheetToObjects(sheet);
@@ -512,6 +555,9 @@ function doPost(e) {
     }
 
     if (action === 'scan_qr') {
+      const auth = verifyAmbassadorAuth_(ss, payload.email, payload.clave);
+      if (!auth.ok) return jsonOut(auth);
+
       const sheet = ss.getSheetByName('Inscripciones');
       const rows = sheetToObjects(sheet);
       const reqEncId = String(payload.encounterId || '').trim();

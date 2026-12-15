@@ -33,11 +33,34 @@
     </div>
   </div>
 
-  <header id="app-header" class="app-header">
+  <section id="auth-gate" style="min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--paper,#FBF9FF)">
+    <article class="card" style="max-width:420px;width:100%;margin:0 auto">
+      <span class="badge-club">Reto Creativo Club</span>
+      <h1 style="margin:8px 0 6px;font-size:24px">Acceso exclusivo para embajadores</h1>
+      <p class="muted-text" style="margin-bottom:16px">Ingresa con tu correo registrado y tu clave de acceso.</p>
+      <form id="auth-form" class="form-stack">
+        <label class="field">
+          <span>Correo electrónico</span>
+          <input id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required />
+        </label>
+        <label class="field">
+          <span>Clave de acceso</span>
+          <input id="auth-clave" type="password" autocomplete="current-password" placeholder="Tu clave personal" required />
+        </label>
+        <button id="auth-submit" class="btn btn--primary" type="submit">Ingresar</button>
+        <div id="auth-error" class="muted-text" style="color:var(--danger,#DC2626);font-weight:700" role="alert"></div>
+      </form>
+      <p class="muted-text" style="margin-top:16px;font-size:13px">
+        ¿Buscas inscribirte como participante? <a href="https://retocreativofest.com/club/"><strong>Ir al Club →</strong></a>
+      </p>
+    </article>
+  </section>
+
+  <header id="app-header" class="app-header hidden">
     <div class="app-header__brand">
       <div>
         <span class="badge-club">Reto Creativo Club</span>
-        <span id="header-sede-pill" class="sede-pill">Fucsia Enamorada</span>
+        <span id="header-sede-pill" class="sede-pill">Sede</span>
       </div>
       <h1 id="header-title">Panel del Embajador</h1>
     </div>
@@ -51,10 +74,11 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         App
       </button>
+      <button id="btn-logout" class="btn btn--ghost btn--sm" type="button" title="Cerrar sesión">Salir</button>
     </div>
   </header>
 
-  <main id="app-main" class="app-main">
+  <main id="app-main" class="app-main hidden">
     <section id="view-dashboard" class="view active" aria-labelledby="tab-dashboard">
       <div id="dashboard-quorum-alert" class="quorum-alert hidden" role="alert"></div>
       <div id="dashboard-practice-alert" class="quorum-alert hidden" role="status"></div>
@@ -382,8 +406,8 @@
             <div class="field">
               <span>Nombre oficial de tu sede</span>
               <div class="readonly-role-box">
-                <strong id="set-sede-preview">Fucsia Enamorada</strong>
-                <span id="set-sede-badge" class="sede-pill">Fucsia Enamorada</span>
+                <strong id="set-sede-preview">Fucsia Creativa</strong>
+                <span id="set-sede-badge" class="sede-pill">Fucsia Creativa</span>
               </div>
             </div>
           </div>
@@ -475,7 +499,7 @@
     </section>
   </main>
 
-  <nav class="bottom-nav" aria-label="Navegación principal">
+  <nav id="app-nav" class="bottom-nav hidden" aria-label="Navegación principal">
     <button id="tab-dashboard" class="nav-item active" type="button" data-nav="dashboard">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>Pagos</span>

@@ -34,11 +34,164 @@ import {
   printLocalReport
 } from './pdf-report.js';
 
+const AUTH_KEY = 'rcc_embajador_auth_v1';
+
 let state = loadState();
 let activeEncounterId = state.encounters[0]?.id || '';
 let deferredInstallPrompt = null;
 let cameraRunning = false;
 let coordUnlocked = false;
+
+function getAuth() {
+  try {
+    const raw = localStorage.getItem(AUTH_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setAuth(auth) {
+  localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
+}
+
+function clearAuth() {
+  localStorage.removeItem(AUTH_KEY);
+}
+
+function setAppUnlocked(unlocked) {
+  const gate = document.getElementById('auth-gate');
+  if (gate) {
+    gate.classList.toggle('hidden', unlocked);
+    gate.style.display = unlocked ? 'none' : 'flex';
+  }
+  document.getElementById('app-header')?.classList.toggle('hidden', !unlocked);
+  document.getElementById('app-main')?.classList.toggle('hidden', !unlocked);
+  document.getElementById('app-nav')?.classList.toggle('hidden', !unlocked);
+}
+
+async function authenticateAndSync(email, clave) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanClave = String(clave || '').trim();
+  const errEl = document.getElementById('auth-error');
+  const btnEl = document.getElementById('auth-submit');
+
+  if (!cleanEmail || !cleanClave) {
+    if (errEl) errEl.textContent = 'Ingresa tu correo y clave de acceso.';
+    setAppUnlocked(false);
+    return false;
+  }
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Verificando...';
+  }
+  if (errEl) errEl.textContent = '';
+
+  try {
+    const res = await apiGet({ action: 'ambassador_data', email: cleanEmail, clave: cleanClave });
+    if (!res || !res.ok) {
+      clearAuth();
+      setAppUnlocked(false);
+      if (errEl) errEl.textContent = (res && res.error) || 'Acceso denegado. Verifica tu correo y clave.';
+      return false;
+    }
+
+    setAuth({ email: cleanEmail, clave: cleanClave });
+
+    if (res.profile) {
+      const p = res.profile;
+      state.profile = {
+        ...state.profile,
+        name: p.nombre || state.profile.name,
+        email: cleanEmail,
+        regionId: p.region_id || state.profile.regionId,
+        city: p.ciudad || state.profile.city,
+        zone: p.zona || state.profile.zone,
+        sedeAdjective: p.adjetivo_sede || state.profile.sedeAdjective,
+        defaultVenue: p.local_nombre || state.profile.defaultVenue,
+        defaultAddress: p.local_direccion || state.profile.defaultAddress,
+        defaultTimeStart: p.hora_inicio || state.profile.defaultTimeStart,
+        defaultTimeEnd: p.hora_fin || state.profile.defaultTimeEnd,
+        pagoMovil: {
+          bank: p.pm_banco || state.profile.pagoMovil?.bank || '',
+          idNumber: p.pm_cedula || state.profile.pagoMovil?.idNumber || '',
+          phone: p.pm_telefono || state.profile.pagoMovil?.phone || '',
+          holder: p.pm_titular || state.profile.pagoMovil?.holder || ''
+        },
+        isRegional: Boolean(p.es_regional_40 === true || String(p.es_regional_40).toLowerCase() === 'true'),
+        registered: true
+      };
+    } else {
+      state.profile.email = cleanEmail;
+    }
+
+    if (res.config) {
+      state.profile.ticketPrices = {
+        un_encuentro: Number(res.config.precio_un_encuentro || state.profile.ticketPrices.un_encuentro || 15),
+        pase_mensual: Number(res.config.precio_pase_mensual || state.profile.ticketPrices.pase_mensual || 10)
+      };
+    }
+
+    if (Array.isArray(res.registrations)) {
+      const localScanned = new Map(
+        state.registrations
+          .filter((r) => r.scanned)
+          .map((r) => [`${r.encounterId}|${String(r.qrCode || '').toUpperCase()}`, r.scannedAt || new Date().toISOString()])
+      );
+      state.registrations = res.registrations.map((r) => {
+        const encId = String(r.encuentro_id || '').trim();
+        const qr = String(r.codigo_qr || '').trim().toUpperCase();
+        const key = `${encId}|${qr}`;
+        const wasLocalScanned = localScanned.has(key);
+        const remoteScanned = r.escaneado === true || String(r.escaneado || '').toLowerCase() === 'true';
+        return {
+          id: r.id || `reg-${encId}-${qr}`,
+          encounterId: encId,
+          name: r.nombre || 'Participante',
+          contact: r.contacto || '',
+          ticketType: r.tipo_ticket || 'un_encuentro',
+          qrCode: qr,
+          confirmedAt: r.confirmado_en || new Date().toISOString(),
+          scanned: Boolean(remoteScanned || wasLocalScanned),
+          scannedAt: r.escaneado_en || localScanned.get(key) || null
+        };
+      });
+    }
+
+    saveState(state);
+    setAppUnlocked(true);
+    renderAll();
+    return true;
+  } catch {
+    if (errEl) errEl.textContent = 'No se pudo conectar con el servidor. Intenta de nuevo.';
+    setAppUnlocked(false);
+    return false;
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = 'Ingresar';
+    }
+  }
+}
+
+document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = document.getElementById('auth-email').value;
+  const clave = document.getElementById('auth-clave').value;
+  await authenticateAndSync(email, clave);
+});
+
+document.getElementById('btn-logout')?.addEventListener('click', () => {
+  clearAuth();
+  localStorage.removeItem('rcc_embajadores_state_v5');
+  state = loadState();
+  const claveInp = document.getElementById('auth-clave');
+  if (claveInp) claveInp.value = '';
+  const errEl = document.getElementById('auth-error');
+  if (errEl) errEl.textContent = '';
+  setAppUnlocked(false);
+});
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -546,11 +699,13 @@ function handleQrValidation(rawCode) {
   saveState(state);
 
   if (isCloudEnabled()) {
+    const auth = getAuth();
     apiPost({
       action: 'scan_qr',
       encounterId: enc.id,
       qrCode: reg.qrCode,
-      email: state.profile.email
+      email: auth?.email || state.profile.email,
+      clave: auth?.clave || ''
     }).catch(() => {});
   }
 
@@ -906,8 +1061,10 @@ document.getElementById('settings-form').addEventListener('submit', (e) => {
   state.profile.registered = true;
   saveState(state);
   if (isCloudEnabled()) {
+    const auth = getAuth();
     apiPost({
       action: 'save_profile',
+      clave: auth?.clave || '',
       profile: {
         ...state.profile,
         rifName: state.profile.rifFile?.name || '',
@@ -920,11 +1077,12 @@ document.getElementById('settings-form').addEventListener('submit', (e) => {
 });
 
 document.getElementById('btn-reset-demo').addEventListener('click', () => {
-  if (confirm('¿Restaurar los datos iniciales de Fucsia Creativa?')) {
+  if (confirm('¿Restaurar los datos iniciales de la sede?')) {
     state = resetDemoState();
     activeEncounterId = state.encounters[0]?.id || '';
-    renderAll();
-    syncFromCloud();
+    const auth = getAuth();
+    if (auth) authenticateAndSync(auth.email, auth.clave);
+    else renderAll();
   }
 });
 
@@ -999,7 +1157,8 @@ document.getElementById('coord-api-form').addEventListener('submit', async (e) =
   try {
     const res = await apiGet({ action: 'ping' });
     statusEl.textContent = res.ok ? 'Conexión exitosa con Google Apps Script.' : `Error: ${res.error || 'respuesta inválida'}`;
-    if (res.ok) syncFromCloud();
+    const auth = getAuth();
+    if (res.ok && auth) authenticateAndSync(auth.email, auth.clave);
   } catch (err) {
     statusEl.textContent = `No se pudo conectar: ${err.message}`;
   }
@@ -1157,50 +1316,9 @@ document.getElementById('public-signup-form').addEventListener('submit', (e) => 
   renderAll();
 });
 
-function checkDeepLinkSignup() {
-  const params = new URLSearchParams(window.location.search);
-  const encParam = params.get('encuentro');
-  if (params.has('sede') || params.has('inscripcion')) {
-    if (encParam && state.encounters.some((e) => e.id === encParam)) {
-      activeEncounterId = encParam;
-    }
-    openPublicSignupModal(activeEncounterId);
-  }
+const savedAuth = getAuth();
+if (savedAuth && savedAuth.email && savedAuth.clave) {
+  authenticateAndSync(savedAuth.email, savedAuth.clave);
+} else {
+  setAppUnlocked(false);
 }
-
-async function syncFromCloud() {
-  if (!isCloudEnabled()) return;
-  try {
-    const res = await apiGet({ action: 'ambassador_data', email: state.profile.email });
-    if (!res || !res.ok || !Array.isArray(res.registrations)) return;
-    const localScanned = new Map(
-      state.registrations
-        .filter((r) => r.scanned)
-        .map((r) => [`${r.encounterId}|${String(r.qrCode || '').toUpperCase()}`, r.scannedAt || new Date().toISOString()])
-    );
-    state.registrations = res.registrations.map((r) => {
-      const encId = String(r.encuentro_id || '').trim();
-      const qr = String(r.codigo_qr || '').trim().toUpperCase();
-      const key = `${encId}|${qr}`;
-      const wasLocalScanned = localScanned.has(key);
-      const remoteScanned = r.escaneado === true || String(r.escaneado || '').toLowerCase() === 'true';
-      return {
-        id: r.id || `reg-${encId}-${qr}`,
-        encounterId: encId,
-        name: r.nombre || 'Participante',
-        contact: r.contacto || '',
-        ticketType: r.tipo_ticket || 'un_encuentro',
-        qrCode: qr,
-        confirmedAt: r.confirmado_en || new Date().toISOString(),
-        scanned: Boolean(remoteScanned || wasLocalScanned),
-        scannedAt: r.escaneado_en || localScanned.get(key) || null
-      };
-    });
-    saveState(state);
-    renderAll();
-  } catch {}
-}
-
-renderAll();
-checkDeepLinkSignup();
-syncFromCloud();
