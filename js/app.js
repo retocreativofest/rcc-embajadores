@@ -1253,7 +1253,13 @@ function syncCoordPanelFields() {
   }
 }
 
-document.getElementById('btn-open-coord-panel').addEventListener('click', openCoordinationModal);
+const coordHeaderBtn = document.getElementById('btn-open-coord-panel');
+if (coordHeaderBtn) {
+  if (new URLSearchParams(window.location.search).get('coord') === '1') {
+    coordHeaderBtn.classList.remove('hidden');
+  }
+  coordHeaderBtn.addEventListener('click', openCoordinationModal);
+}
 document.getElementById('btn-settings-coord').addEventListener('click', openCoordinationModal);
 document.getElementById('btn-close-coord').addEventListener('click', () => {
   document.getElementById('dialog-coordination').close();
