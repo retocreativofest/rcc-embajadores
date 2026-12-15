@@ -21,6 +21,7 @@ function setup() {
     ['precio_pase_mensual', 10],
     ['consumo_local_real', 2.5],
     ['pin_coordinacion', DEFAULT_COORD_PIN],
+    ['correo_notificacion', ''],
     ['guia_ene_s1', ''],
     ['guia_ene_s2', ''],
     ['guia_ene_s3', '']
@@ -289,6 +290,36 @@ function doPost(e) {
           code,
           r.notas || ''
         ]);
+
+        try {
+          const cfgNotif = getConfigMap(ss);
+          const destino = String(cfgNotif.correo_notificacion || Session.getEffectiveUser().getEmail() || '').trim();
+          if (destino) {
+            const ticketLbl = tipo === 'pase_mensual' ? 'Pase mensual ($30)' : 'Sesión + consumo ($15)';
+            const ref4 = String(r.referencia4 || '').toUpperCase();
+            MailApp.sendEmail({
+              to: destino,
+              subject: '[RCC] Nueva inscripción · ' + r.nombre + ' (' + code + ')',
+              body: [
+                'Nueva preinscripción en Reto Creativo Club (Fucsia Creativa · Neo Café):',
+                '',
+                'Nombre: ' + r.nombre,
+                'Correo: ' + r.correo,
+                'WhatsApp: ' + r.whatsapp,
+                'Ticket: ' + ticketLbl,
+                'Fechas: ' + ids.join(', '),
+                'Método de pago: ' + (r.metodoPago || ''),
+                'Monto USD: $' + montoUsd + (montoBs ? ' (Bs. ' + montoBs + ')' : ''),
+                'Últimos 4 del pago: ' + ref4,
+                'Código QR asignado: ' + code,
+                'Reserva válida hasta (24 h): ' + hasta24h.toISOString(),
+                '',
+                'Abre la hoja para verificar el pago:',
+                ss.getUrl()
+              ].join('\n')
+            });
+          }
+        } catch (mailErr) {}
 
         return jsonOut({
           ok: true,
