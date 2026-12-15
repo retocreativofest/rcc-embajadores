@@ -2,22 +2,28 @@
  * Reto Creativo Club — Backend en Google Apps Script (Sheets + Drive)
  * 1. Crea una Hoja de Cálculo en Google Sheets.
  * 2. Abre Extensiones > Apps Script y pega este código en Code.gs.
- * 3. Ejecuta la función setup() una vez para crear las pestañas y la carpeta de Drive.
+ * 3. Ejecuta la función setup() una vez para crear todas las pestañas y la carpeta de Drive.
  * 4. Implementar > Nueva implementación > Aplicación web:
  *    - Ejecutar como: Yo
  *    - Quién tiene acceso: Cualquier usuario
- * 5. Copia la URL (/exec) y pégala en la app (Panel de Coordinación > Conexión Apps Script).
+ * 5. Copia la URL (/exec) y pégala en la web (/club/) y en la app (Coord. > Conexión Apps Script).
  */
 
 const DRIVE_FOLDER_NAME = 'RCC_Embajadores_Archivos';
 const DEFAULT_COORD_PIN = '2026';
+const CUPO_MAX_POR_ENCUENTRO = 12;
+const CUPO_MIN_POR_ENCUENTRO = 8;
 
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureSheet(ss, 'Configuracion', ['clave', 'valor'], [
     ['precio_un_encuentro', 15],
-    ['precio_pase_mensual', 12],
-    ['pin_coordinacion', DEFAULT_COORD_PIN]
+    ['precio_pase_mensual', 10],
+    ['consumo_local_real', 2.5],
+    ['pin_coordinacion', DEFAULT_COORD_PIN],
+    ['guia_ene_s1', ''],
+    ['guia_ene_s2', ''],
+    ['guia_ene_s3', '']
   ]);
   ensureSheet(ss, 'Embajadores', [
     'id', 'email', 'nombre', 'region_id', 'ciudad', 'zona', 'adjetivo_sede',
@@ -36,8 +42,20 @@ function setup() {
     'id', 'encuentro_id', 'embajador_email', 'nombre', 'contacto',
     'tipo_ticket', 'codigo_qr', 'confirmado_en', 'escaneado', 'escaneado_en'
   ]);
+  setupVentas(ss);
   getOrCreateDriveFolder();
-  return { ok: true, message: 'Hojas y carpeta de Drive listas.' };
+  return { ok: true, message: 'Hojas (incluyendo Ventas) y carpeta de Drive listas.' };
+}
+
+function setupVentas(ssOpt) {
+  const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheet(ss, 'Ventas', [
+    'venta_id', 'fecha_registro', 'reservado_hasta', 'estado_pago', 'tipo_ticket', 'encuentro_ids',
+    'nombre', 'correo', 'whatsapp', 'edad_rango', 'tecnica', 'nivel_experiencia',
+    'monto_usd', 'tasa_bcv', 'monto_bs', 'metodo_pago', 'referencia_4',
+    'consumo_local_real_usd', 'codigo_qr_asignado', 'notas'
+  ]);
+  return { ok: true, message: 'Pestaña Ventas lista.' };
 }
 
 function ensureSheet(ss, name, headers, defaultRows) {
@@ -78,6 +96,7 @@ function jsonOut(obj) {
 }
 
 function sheetToObjects(sheet) {
+  if (!sheet) return [];
   const values = sheet.getDataRange().getValues();
   if (values.length < 2) return [];
   const headers = values[0];
@@ -95,6 +114,48 @@ function getConfigMap(ss) {
   return map;
 }
 
+function getDisponibilidad_(ss) {
+  const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+  const ocupados = {};
+  const ahoraMs = Date.now();
+  ventas.forEach((v) => {
+    const estado = String(v.estado_pago || '').toLowerCase();
+    if (estado === 'anulado' || estado === 'rechazado' || estado === 'expirado') return;
+    if (estado === 'pendiente' && v.reservado_hasta) {
+      const expMs = new Date(v.reservado_hasta).getTime();
+      if (!isNaN(expMs) && ahoraMs > expMs) return;
+    }
+    const ids = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+    ids.forEach((id) => {
+      ocupados[id] = (ocupados[id] || 0) + 1;
+    });
+  });
+  return {
+    ok: true,
+    cupo_max: CUPO_MAX_POR_ENCUENTRO,
+    cupo_min: CUPO_MIN_POR_ENCUENTRO,
+    ocupados
+  };
+}
+
+function expirarReservas24h() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Ventas');
+  if (!sheet) return { ok: true, expiradas: 0 };
+  const rows = sheetToObjects(sheet);
+  const ahoraMs = Date.now();
+  let expiradas = 0;
+  rows.forEach((v) => {
+    if (String(v.estado_pago || '').toLowerCase() !== 'pendiente') return;
+    const expMs = new Date(v.reservado_hasta).getTime();
+    if (!isNaN(expMs) && ahoraMs > expMs) {
+      sheet.getRange(v._row, 4).setValue('expirado');
+      expiradas++;
+    }
+  });
+  return { ok: true, expiradas };
+}
+
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) || 'ping';
@@ -102,6 +163,44 @@ function doGet(e) {
 
     if (action === 'ping') {
       return jsonOut({ ok: true, service: 'Reto Creativo Club API' });
+    }
+
+    if (action === 'disponibilidad') {
+      return jsonOut(getDisponibilidad_(ss));
+    }
+
+    if (action === 'consultar_cupo') {
+      const email = String(e.parameter.email || '').trim().toLowerCase();
+      const ref = String(e.parameter.ref || '').trim().toUpperCase();
+      if (!email || !ref) return jsonOut({ ok: false, error: 'Ingresa tu correo y tus últimos 4 caracteres o código.' });
+      const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+      const matches = ventas.filter((v) => {
+        const vMail = String(v.correo || '').trim().toLowerCase();
+        const vRef4 = String(v.referencia_4 || '').trim().toUpperCase();
+        const vQr = String(v.codigo_qr_asignado || '').trim().toUpperCase();
+        const vId = String(v.venta_id || '').trim().toUpperCase();
+        return vMail === email && (vRef4 === ref || vQr === ref || vId === ref);
+      });
+      if (!matches.length) return jsonOut({ ok: false, error: 'No encontramos una reserva con esos datos.' });
+      const v = matches[matches.length - 1];
+      const verificado = String(v.estado_pago || '').toLowerCase() === 'verificado';
+      const cfg = getConfigMap(ss);
+      const consumible = v.tipo_ticket === 'pase_mensual' ? '$2 USD' : '$5 USD';
+      return jsonOut({
+        ok: true,
+        ventaId: v.venta_id,
+        estado_pago: v.estado_pago,
+        reservado_hasta: v.reservado_hasta,
+        nombre: v.nombre,
+        club: 'Fucsia Creativa · Neo Café',
+        tipo_ticket: v.tipo_ticket,
+        encuentro_ids: v.encuentro_ids,
+        consumible: consumible,
+        codigo_qr: v.codigo_qr_asignado,
+        guia_s1: verificado ? (cfg.guia_ene_s1 || '') : '',
+        guia_s2: verificado ? (cfg.guia_ene_s2 || '') : '',
+        guia_s3: verificado ? (cfg.guia_ene_s3 || '') : ''
+      });
     }
 
     if (action === 'ambassador_data') {
@@ -119,7 +218,7 @@ function doGet(e) {
         ok: true,
         config: {
           precio_un_encuentro: Number(cfg.precio_un_encuentro || 15),
-          precio_pase_mensual: Number(cfg.precio_pase_mensual || 12)
+          precio_pase_mensual: Number(cfg.precio_pase_mensual || 10)
         },
         profile,
         encounters: encuentros,
@@ -138,6 +237,109 @@ function doPost(e) {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const action = payload.action;
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (action === 'crear_prereserva') {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(10000)) return jsonOut({ ok: false, error: 'Ocupado, intenta de nuevo.' });
+      try {
+        const r = payload.reserva || {};
+        const ids = Array.isArray(r.encuentroIds) ? r.encuentroIds : String(r.encuentroIds || '').split(',').map((s) => s.trim()).filter(Boolean);
+        if (!r.nombre || !r.correo || !r.whatsapp || !ids.length) {
+          return jsonOut({ ok: false, error: 'Faltan datos obligatorios.' });
+        }
+
+        const disp = getDisponibilidad_(ss);
+        for (let i = 0; i < ids.length; i++) {
+          if ((disp.ocupados[ids[i]] || 0) >= CUPO_MAX_POR_ENCUENTRO) {
+            return jsonOut({ ok: false, error: 'Sin cupos disponibles para la fecha ' + ids[i] });
+          }
+        }
+
+        const tipo = r.tipoTicket === 'pase_mensual' ? 'pase_mensual' : 'un_encuentro';
+        const baseUsd = tipo === 'pase_mensual' ? 30 : 15;
+        const montoUsd = Number(r.montoUsd || baseUsd);
+        const consumoReal = tipo === 'pase_mensual' ? (2.5 * ids.length) : 2.5;
+        const tasa = Number(r.tasaBcv || 0);
+        const montoBs = tasa ? Number((baseUsd * tasa).toFixed(2)) : '';
+        const ventaId = 'V-' + Date.now().toString(36).toUpperCase();
+        const code = 'RCC-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+        const ahora = new Date();
+        const hasta24h = new Date(ahora.getTime() + 24 * 3600 * 1000);
+
+        setupVentas(ss);
+        ss.getSheetByName('Ventas').appendRow([
+          ventaId,
+          ahora.toISOString(),
+          hasta24h.toISOString(),
+          'pendiente',
+          tipo,
+          ids.join(', '),
+          r.nombre,
+          r.correo,
+          r.whatsapp,
+          r.edadRango || '',
+          r.tecnica || '',
+          r.nivel || '',
+          montoUsd,
+          tasa || '',
+          montoBs,
+          r.metodoPago || '',
+          String(r.referencia4 || '').toUpperCase(),
+          consumoReal,
+          code,
+          r.notas || ''
+        ]);
+
+        return jsonOut({
+          ok: true,
+          ventaId,
+          code,
+          reservadoHasta: hasta24h.toISOString(),
+          consumible: tipo === 'pase_mensual' ? '$2 USD' : '$5 USD'
+        });
+      } finally {
+        lock.releaseLock();
+      }
+    }
+
+    if (action === 'verificar_venta') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
+
+      const ventasSheet = ss.getSheetByName('Ventas');
+      const rows = sheetToObjects(ventasSheet);
+      const v = rows.find((x) => x.venta_id === payload.ventaId);
+      if (!v) return jsonOut({ ok: false, error: 'Venta no encontrada' });
+      if (String(v.estado_pago).toLowerCase() === 'verificado') {
+        return jsonOut({ ok: true, alreadyVerified: true, qrCode: v.codigo_qr_asignado });
+      }
+
+      const qrCode = v.codigo_qr_asignado || ('RCC-' + Math.random().toString(36).substring(2, 7).toUpperCase());
+      ventasSheet.getRange(v._row, 4).setValue('verificado');
+      ventasSheet.getRange(v._row, 19).setValue(qrCode);
+
+      const inscSheet = ss.getSheetByName('Inscripciones');
+      const encIds = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const nowIso = new Date().toISOString();
+
+      encIds.forEach((encId) => {
+        inscSheet.appendRow([
+          'reg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+          encId,
+          payload.embajadorEmail || '',
+          v.nombre,
+          v.whatsapp || v.correo,
+          v.tipo_ticket,
+          qrCode,
+          nowIso,
+          false,
+          ''
+        ]);
+      });
+
+      return jsonOut({ ok: true, qrCode, encuentros: encIds });
+    }
 
     if (action === 'save_profile') {
       const p = payload.profile || {};
@@ -189,7 +391,7 @@ function doPost(e) {
         enc.id,
         payload.email || '',
         enc.title || '',
-        enc.monthKey || 'jun',
+        enc.monthKey || 'ene',
         Number(enc.sessionIndex || 0),
         enc.date || '',
         enc.timeStart || '',
