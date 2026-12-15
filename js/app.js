@@ -224,7 +224,11 @@ async function authenticateAndSync(email, clave) {
 
     saveState(state);
     setAppUnlocked(true);
-    renderAll();
+    if (!state.profile.name || !state.profile.pagoMovil?.phone) {
+      switchView('settings');
+    } else {
+      renderAll();
+    }
     return true;
   } catch {
     if (errEl) errEl.textContent = 'No se pudo conectar con el servidor. Intenta de nuevo.';
@@ -238,10 +242,60 @@ async function authenticateAndSync(email, clave) {
   }
 }
 
+let isFirstAccessMode = false;
+
+function setFirstAccessMode(enabled) {
+  isFirstAccessMode = enabled;
+  document.getElementById('auth-clave-confirm-wrap')?.classList.toggle('hidden', !enabled);
+  const lbl = document.getElementById('auth-clave-label');
+  if (lbl) lbl.textContent = enabled ? 'Crea tu clave personal (mín. 6 caracteres)' : 'Clave de acceso';
+  const btn = document.getElementById('auth-submit');
+  if (btn) btn.textContent = enabled ? 'Crear clave y continuar' : 'Ingresar';
+  const toggleBtn = document.getElementById('btn-toggle-first-access');
+  if (toggleBtn) toggleBtn.textContent = enabled ? 'Ya tengo clave · Volver a ingresar' : '¿Primera vez? Crea tu clave y activa tu cuenta';
+  const errEl = document.getElementById('auth-error');
+  if (errEl) errEl.textContent = '';
+}
+
+document.getElementById('btn-toggle-first-access')?.addEventListener('click', () => {
+  setFirstAccessMode(!isFirstAccessMode);
+});
+
 document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const email = document.getElementById('auth-email').value;
-  const clave = document.getElementById('auth-clave').value;
+  const email = document.getElementById('auth-email').value.trim().toLowerCase();
+  const clave = document.getElementById('auth-clave').value.trim();
+  const errEl = document.getElementById('auth-error');
+  const btnEl = document.getElementById('auth-submit');
+
+  if (isFirstAccessMode) {
+    const confirmVal = (document.getElementById('auth-clave-confirm')?.value || '').trim();
+    if (clave.length < 6) {
+      if (errEl) errEl.textContent = 'Tu clave debe tener al menos 6 caracteres.';
+      return;
+    }
+    if (clave !== confirmVal) {
+      if (errEl) errEl.textContent = 'Las claves no coinciden.';
+      return;
+    }
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Activando cuenta...'; }
+    if (errEl) errEl.textContent = '';
+    try {
+      const res = await apiPost({ action: 'setup_ambassador_password', email, clave });
+      if (!res || !res.ok) {
+        if (errEl) errEl.textContent = (res && res.error) || 'No se pudo activar la cuenta.';
+        return;
+      }
+      setFirstAccessMode(false);
+      await authenticateAndSync(email, clave);
+    } catch {
+      if (errEl) errEl.textContent = 'Error de conexión al activar tu cuenta.';
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = isFirstAccessMode ? 'Crear clave y continuar' : 'Ingresar'; }
+    }
+    return;
+  }
+
   await authenticateAndSync(email, clave);
 });
 
@@ -1268,22 +1322,18 @@ document.getElementById('coord-ambassador-form')?.addEventListener('submit', asy
     return;
   }
   const email = document.getElementById('coord-amb-email').value.trim().toLowerCase();
-  const nombre = document.getElementById('coord-amb-name').value.trim();
-  const regionId = document.getElementById('coord-amb-region').value;
-  const claveAcceso = document.getElementById('coord-amb-clave').value.trim();
+  const claveAcceso = (document.getElementById('coord-amb-clave')?.value || '').trim();
   try {
     const res = await apiPost({
       action: 'upsert_ambassador',
       pin: coordPin,
       email,
-      nombre,
-      regionId,
       claveAcceso
     });
     if (res && res.ok) {
       document.getElementById('coord-ambassador-form').reset();
       await loadAuthorizedAmbassadors();
-      alert(res.created ? 'Embajador autorizado y clave guardada.' : 'Datos/clave de embajador actualizados.');
+      alert(res.created ? 'Embajador autorizado. Ya puede entrar y crear su clave.' : 'Embajador actualizado.');
     } else {
       alert(res?.error || 'No se pudo guardar el embajador.');
     }

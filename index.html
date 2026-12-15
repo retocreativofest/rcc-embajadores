@@ -44,10 +44,15 @@
           <input id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required />
         </label>
         <label class="field">
-          <span>Clave de acceso</span>
+          <span id="auth-clave-label">Clave de acceso</span>
           <input id="auth-clave" type="password" autocomplete="current-password" placeholder="Tu clave personal" required />
         </label>
+        <label id="auth-clave-confirm-wrap" class="field hidden">
+          <span>Repite tu clave (mín. 6 caracteres)</span>
+          <input id="auth-clave-confirm" type="password" autocomplete="new-password" placeholder="Confirma tu clave" />
+        </label>
         <button id="auth-submit" class="btn btn--primary" type="submit">Ingresar</button>
+        <button id="btn-toggle-first-access" class="btn btn--outline btn--sm" type="button">¿Primera vez? Crea tu clave y activa tu cuenta</button>
         <div id="auth-error" class="muted-text" style="color:var(--danger,#DC2626);font-weight:700" role="alert"></div>
       </form>
       <p class="muted-text" style="margin-top:16px;font-size:13px">
@@ -714,37 +719,20 @@
         </div>
 
         <form id="coord-ambassador-form" class="subcard">
-          <h3>6. Embajadores autorizados y claves</h3>
-          <p class="muted-text">Solo los correos registrados aquí con su clave pueden entrar a la App de Embajadores.</p>
+          <h3>6. Embajadores autorizados</h3>
+          <p class="muted-text">Solo agrega el correo del embajador aprobado. Al ingresar por primera vez, él mismo creará su clave y llenará los datos de su sede.</p>
           <div class="form-grid">
             <label class="field">
               <span>Correo del embajador *</span>
               <input id="coord-amb-email" type="email" placeholder="embajador@correo.com" required />
             </label>
             <label class="field">
-              <span>Nombre completo</span>
-              <input id="coord-amb-name" type="text" placeholder="Ej. Stefany González" />
-            </label>
-          </div>
-          <div class="form-grid">
-            <label class="field">
-              <span>Región</span>
-              <select id="coord-amb-region">
-                <option value="fucsia">Fucsia</option>
-                <option value="naranja">Naranja</option>
-                <option value="amarilla">Amarilla</option>
-                <option value="verde">Verde</option>
-                <option value="azul">Azul</option>
-                <option value="morada">Morada</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Clave de acceso (nueva o actualizar)</span>
-              <input id="coord-amb-clave" type="text" placeholder="Ej. RCF-2027-STEF" />
+              <span>Clave temporal (opcional)</span>
+              <input id="coord-amb-clave" type="text" placeholder="Déjalo vacío para que él la cree" />
             </label>
           </div>
           <div class="card__actions">
-            <button class="btn btn--primary btn--sm" type="submit">Guardar embajador y clave</button>
+            <button class="btn btn--primary btn--sm" type="submit">Autorizar embajador</button>
             <button id="btn-refresh-ambassadors" class="btn btn--outline btn--sm" type="button">Actualizar lista</button>
           </div>
           <div id="coord-ambassadors-list" class="ventas-list"></div>

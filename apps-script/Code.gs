@@ -131,7 +131,7 @@ function verifyAmbassadorAuth_(ss, email, clave) {
   }
   const expected = String(row.clave_acceso || '').trim();
   if (!expected) {
-    return { ok: false, unauthorized: true, error: 'Tu cuenta aún no tiene clave asignada. Solicítala a Coordinación.' };
+    return { ok: false, unauthorized: true, needsSetup: true, error: 'Tu correo está autorizado, pero aún no has creado tu clave. Toca "¿Primera vez? Activa tu cuenta".' };
   }
   if (normClave !== expected) {
     return { ok: false, unauthorized: true, error: 'Clave incorrecta.' };
@@ -270,6 +270,19 @@ function doGet(e) {
           tiene_clave: Boolean(String(x.clave_acceso || '').trim())
         }));
       return jsonOut({ ok: true, ambassadors: list });
+    }
+
+    if (action === 'check_ambassador_email') {
+      const normEmail = String(e.parameter.email || '').trim().toLowerCase();
+      if (!normEmail) return jsonOut({ ok: false, error: 'Ingresa tu correo.' });
+      const embajadores = sheetToObjects(ss.getSheetByName('Embajadores'))
+        .filter((x) => String(x.email || '').trim() !== '');
+      const row = embajadores.find((x) => String(x.email || '').trim().toLowerCase() === normEmail);
+      if (!row) {
+        return jsonOut({ ok: false, authorized: false, error: 'Este correo no está autorizado como embajador. Solicita tu acceso a Coordinación.' });
+      }
+      const hasPass = Boolean(String(row.clave_acceso || '').trim());
+      return jsonOut({ ok: true, authorized: true, needsSetup: !hasPass });
     }
 
     if (action === 'ambassador_data') {
@@ -524,17 +537,14 @@ function doPost(e) {
       const nowIso = new Date().toISOString();
 
       if (existing) {
-        if (payload.nombre !== undefined) sheet.getRange(existing._row, 3).setValue(String(payload.nombre || '').trim());
-        if (payload.regionId !== undefined) sheet.getRange(existing._row, 4).setValue(String(payload.regionId || 'fucsia').trim());
-        if (payload.sedeAdjective !== undefined) sheet.getRange(existing._row, 7).setValue(String(payload.sedeAdjective || '').trim());
+        if (payload.nombre !== undefined && String(payload.nombre || '').trim()) sheet.getRange(existing._row, 3).setValue(String(payload.nombre).trim());
+        if (payload.regionId !== undefined && String(payload.regionId || '').trim()) sheet.getRange(existing._row, 4).setValue(String(payload.regionId).trim());
+        if (payload.sedeAdjective !== undefined && String(payload.sedeAdjective || '').trim()) sheet.getRange(existing._row, 7).setValue(String(payload.sedeAdjective).trim());
         sheet.getRange(existing._row, 19).setValue(nowIso);
         if (claveAcceso) sheet.getRange(existing._row, 20).setValue(claveAcceso);
         return jsonOut({ ok: true, updated: true });
       }
 
-      if (!claveAcceso) {
-        return jsonOut({ ok: false, error: 'Asigna una clave de acceso para el nuevo embajador.' });
-      }
       sheet.appendRow([
         'emb-' + Date.now().toString(36),
         normEmail,
@@ -548,6 +558,29 @@ function doPost(e) {
         claveAcceso
       ]);
       return jsonOut({ ok: true, created: true });
+    }
+
+    if (action === 'setup_ambassador_password') {
+      const normEmail = String(payload.email || '').trim().toLowerCase();
+      const clave = String(payload.clave || '').trim();
+      if (!normEmail || clave.length < 6) {
+        return jsonOut({ ok: false, error: 'Ingresa tu correo y una clave de al menos 6 caracteres.' });
+      }
+      const sheet = ss.getSheetByName('Embajadores');
+      if (sheet.getLastRow() >= 1 && sheet.getLastColumn() < 20) {
+        sheet.getRange(1, 20).setValue('clave_acceso');
+      }
+      const rows = sheetToObjects(sheet);
+      const row = rows.find((r) => String(r.email || '').trim().toLowerCase() === normEmail);
+      if (!row) {
+        return jsonOut({ ok: false, error: 'Este correo no está autorizado como embajador. Solicita tu acceso a Coordinación.' });
+      }
+      if (String(row.clave_acceso || '').trim()) {
+        return jsonOut({ ok: false, error: 'Esta cuenta ya tiene una clave activa. Inicia sesión normalmente.' });
+      }
+      sheet.getRange(row._row, 20).setValue(clave);
+      sheet.getRange(row._row, 19).setValue(new Date().toISOString());
+      return jsonOut({ ok: true });
     }
 
     if (action === 'save_profile') {
