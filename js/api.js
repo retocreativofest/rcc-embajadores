@@ -1,7 +1,7 @@
 const API_URL_KEY = 'rcc_apps_script_url_v1';
 
 // Puedes pegar aquí directamente la URL /exec de tu Google Apps Script antes de subir a GitHub Pages:
-export const DEFAULT_APPS_SCRIPT_URL = '';
+export const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyMhyegwapvy7VFM3uaK0wEqRsc2a9KrhQeP47JRveGNDynncI-tE3X7bJqNLCSAQXGQA/exec';
 
 export function getAppsScriptUrl() {
   return localStorage.getItem(API_URL_KEY) || DEFAULT_APPS_SCRIPT_URL;
