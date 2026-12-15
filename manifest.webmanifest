@@ -14,6 +14,16 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    },
+    {
+      "src": "https://retocreativofest.com/assets/img/logo-rcf-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "https://retocreativofest.com/assets/img/logo-rcf.png",
+      "sizes": "512x512",
+      "type": "image/png"
     }
   ]
 }
