@@ -55,7 +55,7 @@ function setupVentas(ssOpt) {
     'venta_id', 'fecha_registro', 'reservado_hasta', 'estado_pago', 'tipo_ticket', 'encuentro_ids',
     'nombre', 'correo', 'whatsapp', 'edad_rango', 'tecnica', 'nivel_experiencia',
     'monto_usd', 'tasa_bcv', 'monto_bs', 'metodo_pago', 'referencia_4',
-    'consumo_local_real_usd', 'codigo_qr_asignado', 'notas'
+    'consumo_local_real_usd', 'codigo_qr_asignado', 'notas', 'fecha_pago'
   ]);
   return { ok: true, message: 'Pestaña Ventas lista.' };
 }
@@ -343,7 +343,13 @@ function doPost(e) {
         const hasta24h = new Date(ahora.getTime() + 24 * 3600 * 1000);
 
         setupVentas(ss);
-        ss.getSheetByName('Ventas').appendRow([
+        const ventasSheet = ss.getSheetByName('Ventas');
+        if (ventasSheet.getLastRow() >= 1 && ventasSheet.getLastColumn() < 21) {
+          ventasSheet.getRange(1, 21).setValue('fecha_pago');
+        }
+        const fechaPago = String(r.fechaPago || '').trim();
+        const notasVal = (r.notas && r.notas !== ('Fecha de pago: ' + fechaPago)) ? r.notas : '';
+        ventasSheet.appendRow([
           ventaId,
           ahora.toISOString(),
           hasta24h.toISOString(),
@@ -363,14 +369,15 @@ function doPost(e) {
           String(r.referencia4 || '').toUpperCase(),
           consumoReal,
           code,
-          r.notas || ''
+          notasVal,
+          fechaPago
         ]);
 
         try {
           const cfgNotif = getConfigMap(ss);
           const destino = String(cfgNotif.correo_notificacion || Session.getEffectiveUser().getEmail() || '').trim();
           if (destino) {
-            const ticketLbl = tipo === 'pase_mensual' ? 'Pase mensual ($30)' : 'Sesión + consumo ($15)';
+            const ticketLbl = tipo === 'pase_mensual' ? 'Pase mensual ($30 USD)' : 'Una sesión ($15 USD)';
             const ref4 = String(r.referencia4 || '').toUpperCase();
             MailApp.sendEmail({
               to: destino,
@@ -384,6 +391,7 @@ function doPost(e) {
                 'Ticket: ' + ticketLbl,
                 'Fechas: ' + ids.join(', '),
                 'Método de pago: ' + (r.metodoPago || ''),
+                'Fecha del pago: ' + (fechaPago || 'No indicada'),
                 'Monto USD: $' + montoUsd + (montoBs ? ' (Bs. ' + montoBs + ')' : ''),
                 'Últimos 4 del pago: ' + ref4,
                 'Código QR asignado: ' + code,
