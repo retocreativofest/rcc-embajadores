@@ -803,6 +803,15 @@ document.getElementById('manual-qr-form').addEventListener('submit', (e) => {
   input.value = '';
 });
 
+document.getElementById('btn-scanner-sync')?.addEventListener('click', async () => {
+  const btn = document.getElementById('btn-scanner-sync');
+  const auth = getAuth();
+  if (!auth || !auth.email || !auth.clave) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Actualizando...'; }
+  await authenticateAndSync(auth.email, auth.clave);
+  if (btn) { btn.disabled = false; btn.textContent = 'Actualizar'; }
+});
+
 function showScanResult(msg, ok) {
   const el = document.getElementById('scan-result-banner');
   el.textContent = msg;
@@ -810,14 +819,26 @@ function showScanResult(msg, ok) {
   el.classList.remove('hidden');
 }
 
-function handleQrValidation(rawCode) {
+async function handleQrValidation(rawCode) {
   const code = String(rawCode || '').trim().toUpperCase();
-  const enc = getEncounter();
+  let enc = getEncounter();
   if (!enc) return;
 
-  const reg = state.registrations.find(
+  let reg = state.registrations.find(
     (r) => r.encounterId === enc.id && r.qrCode.toUpperCase() === code
   );
+
+  if (!reg && isCloudEnabled()) {
+    const auth = getAuth();
+    if (auth && auth.email && auth.clave) {
+      showScanResult('Consultando inscripciones recientes...', true);
+      await authenticateAndSync(auth.email, auth.clave);
+      enc = getEncounter();
+      reg = state.registrations.find(
+        (r) => r.encounterId === enc?.id && r.qrCode.toUpperCase() === code
+      );
+    }
+  }
 
   if (!reg) {
     showScanResult(`Código "${code}" no encontrado para este encuentro.`, false);
