@@ -76,7 +76,7 @@ export const MONTHLY_CURRICULUM = {
       { code: 'S1', guided: 'Tríptico de equilibrio visual: 9 formas en 3 micro-composiciones (simetría, tensión diagonal y 70% fondo libre).', challenge: 'Rincón secreto en 3 recortes aprovechando el fondo para dar aire y lectura.' },
       { code: 'S2', guided: 'Jerarquía visual para portada: organizar formas, texturas y títulos en borrador antes de pegar.', challenge: 'Portada de libro imaginario ("El recetario mágico") con 3 recortes y 1 título corto.' },
       { code: 'S3', guided: 'Diseño de 3 arcanos mayores (tarot simbólico) con símbolos y ritmo visual coherente.', challenge: 'Diseñar solo usando recortes un pastel que represente tu energía o estado de ánimo.' },
-      { code: 'S4', guided: 'Coherencia de serie y contraportada enlazando las piezas del mes.', challenge: 'Armar en 20 minutos la contraportada o página final de cierre.' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: diseñar la portada de tu propia revista o libro biográfico con equilibrio visual, jerarquía y espacio negativo.', challenge: 'Diseñar solo con recortes un pastel para celebrar tu primer hito que represente tu energía actual.' }
     ]
   },
   mar: {
@@ -87,7 +87,7 @@ export const MONTHLY_CURRICULUM = {
       { code: 'S1', guided: 'Estructura y esqueleto en líneas guía (línea base, altura x y ascendente) con la palabra "ARTE".', challenge: 'Palabra en expansión ("IMPULSO"): letras que crecen o se proyectan hacia afuera.' },
       { code: 'S2', guided: 'Engrosamiento de trazos descendentes, remates o bloques y sombra paralela a 45°.', challenge: 'Dibujar la palabra "EXPLOSIÓN" deformando su estructura para encarnar su significado.' },
       { code: 'S3', guided: 'Integración de letra e ícono sin que parezca pegote aislado (logotipos de marca).', challenge: 'Palabra + ícono integrado dentro de las letras. Ejemplo: "Espacio Creativo".' },
-      { code: 'S4', guided: 'Combinación de dos estilos tipográficos distintos cuidando jerarquía y legibilidad.', challenge: 'Frase corta con contrastes tipográficos y sombra coherente en 20 min (ej. "MUCHO ARTE").' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: diseñar tu propia marca o firma ilustrada aplicando líneas guía, remates/sombras a 45° e integración letra-ícono.', challenge: 'Presentar tu diseño como directora creativa de tu propia marca recibiendo aportes del grupo.' }
     ]
   },
   abr: {
@@ -98,8 +98,7 @@ export const MONTHLY_CURRICULUM = {
       { code: 'S1', guided: 'Líneas paralelas, curvas y ondas alternando trazo fino/grueso y 3 objetos cotidianos en 3 versiones.', challenge: 'Gesto sin levantar el trazo (máx. 2 levantadas del lápiz o marcador).' },
       { code: 'S2', guided: 'Velocidad y ritmo en trazo continuo variando la mano sin borrar.', challenge: 'Trazo continuo orgánico (planta, rama o enredadera) modulando el ritmo.' },
       { code: 'S3', guided: 'Tramas paralelas y cruzadas para sugerir curvatura y sombra sin rellenos sólidos.', challenge: 'Volumen solo con líneas (tetera, casco o bota) sin rellenos sólidos.' },
-      { code: 'S4', guided: 'Líneas de acción rápidas y bocetos de postura para captar impulso y peso.', challenge: 'Movimiento en secuencia (salto, giro o caída) con trazos ágiles.' },
-      { code: 'S5', guided: 'Precisión y economía de línea para resolver detalles pequeños sin repasar.', challenge: 'Duelo de precisión en 1 solo trazo (llave, cámara o reloj) sin borrador.' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: lámina doble de un objeto personal significativo — a un lado en trazo continuo gestual y al otro con volumen por tramas.', challenge: 'Mostrar ambas versiones de tu objeto y comentar cómo cambia la expresividad entre línea rápida y trama.' }
     ]
   },
   may: {
@@ -110,19 +109,18 @@ export const MONTHLY_CURRICULUM = {
       { code: 'S1', guided: 'Trazar 5 cuadros de 4x4 cm con densidad creciente de puntos y aplicar en esfera o cilindro.', challenge: 'Copa sin contornos de tinta: volumen solo con puntos sobre boceto borrable.' },
       { code: 'S2', guided: 'Degradado suave de puntos de claro a oscuro sin cortes bruscos.', challenge: 'Fruta o piedra solo con densidad de puntos, sin líneas de contorno.' },
       { code: 'S3', guided: 'Ritmos y patrones con puntos (hileras, racimos, dispersiones) para texturas.', challenge: 'Textura natural en puntos (concha, piña o panal) sin bordes duros.' },
-      { code: 'S4', guided: 'Planificación de zonas de luz, sombra y textura en boceto suave.', challenge: 'Objeto compuesto en puntillismo (lámpara, florero o tetera).' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: ilustrar una pieza natural o botánica compleja con escala tonal, degradados y ritmos de puntos sin contornos en tinta.', challenge: 'Presentar tu pieza señalando densidad máxima, luces de papel y ritmo de textura.' }
     ]
   },
-  jun: {
-    month: 'Jun-lio',
+  jul: {
+    month: 'Julio',
     theme: 'Acuarela y control del agua',
     materials: 'Papel de acuarela (mín. 200 g), pastillas o tubos básicos, pincel redondo mediano, 2 vasos de agua y servilleta.',
     sessions: [
       { code: 'S1', guided: '4 técnicas base en cuadrantes (plano, degradado, húmedo/húmedo, húmedo/seco) + forma botánica.', challenge: 'Medusa en húmedo con 2 colores expandiéndose sin retocar más de 3 veces.' },
       { code: 'S2', guided: 'Control de humedad y fusión cromática evitando encharcamientos.', challenge: 'Pez o coral dejando que dos colores se mezclen sobre la humedad del papel.' },
       { code: 'S3', guided: 'Veladuras y capas sobre seco respetando secado completo para ganar profundidad.', challenge: 'Hoja o rama en capas traslúcidas sucesivas de claro a oscuro.' },
-      { code: 'S4', guided: 'Degradados atmosféricos y lavados amplios para cielos o brumas.', challenge: 'Cielo o neblina en 20 minutos con agua abundante y degradados suaves.' },
-      { code: 'S5', guided: 'Planificación de capas en escena (qué va en fondo húmedo y qué va definido al final).', challenge: 'Escena acuática o atmosférica completa combinando fondo fluido y elemento principal.' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: ilustración principal integrando fondo húmedo sobre húmedo, degradado controlado y detalles en veladuras sobre seco.', challenge: 'Exponer tu acuarela explicando el orden de capas, tiempos de secado y efecto espontáneo conservado.' }
     ]
   },
   ago: {
@@ -133,7 +131,7 @@ export const MONTHLY_CURRICULUM = {
       { code: 'S1', guided: 'Maniquí de cajas, cilindros y 6 líneas de acción en 3 poses (de pie, sentado, movimiento).', challenge: 'Vigilante de edificio por silueta en negro sólido y detalles internos.' },
       { code: 'S2', guided: 'Línea de acción, inclinación del torso y centro de gravedad en poses dinámicas.', challenge: 'Personaje en pose de impacto (saltando, empujando o esquivando).' },
       { code: 'S3', guided: 'Expresión corporal y lenguaje de hombros, cuello, torso y manos.', challenge: 'Postura con emoción clara (cansado, alerta o sorprendido).' },
-      { code: 'S4', guided: 'Contraste de proporciones y estilización para diferenciar arquetipos.', challenge: 'Dúo contrastante en silueta y pose (uno ágil y otro pesado).' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: diseñar un personaje original propio desde línea de acción y bloques 3D con una postura emocional clara y silueta reconocible.', challenge: 'Mostrar tu boceto final y validar con el grupo si la emoción de hombros, torso y manos se entiende a primera vista.' }
     ]
   },
   sep: {
@@ -144,19 +142,18 @@ export const MONTHLY_CURRICULUM = {
       { code: 'S1', guided: 'Mapeo de 3 valores tonales en cubo y cilindro con luz arriba-izquierda.', challenge: 'Rostro frente a una pantalla dejando al menos 70% en sombra.' },
       { code: 'S2', guided: 'Caída de la luz alrededor de un foco cercano a medida que se aleja.', challenge: 'Escena con luz cálida focalizada (vela, lámpara o linterna) en la oscuridad.' },
       { code: 'S3', guided: 'Luz lateral diferenciando sombra propia sobre el objeto y sombra proyectada.', challenge: 'Bodegón con luz lateral marcada definiendo sombra propia, proyectada y luces.' },
-      { code: 'S4', guided: 'Contraluz y bordes iluminados sin perder lectura de la figura.', challenge: 'Contraluz dramático manteniendo el frente en sombra controlada.' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: construir una escena íntima con iluminación lateral o focalizada diferenciando frontera de luz, sombra propia, proyectada y punto alto de luz.', challenge: 'Presentar tu obra indicando de dónde proviene la luz y cómo jerarquizaste los valores tonales.' }
     ]
   },
   oct: {
     month: 'Octubre',
-    theme: 'Monstruos y fantasía',
+    theme: 'Narrativa visual, monstruos y fantasía',
     materials: 'Hojas blancas, lápiz, estilógrafo, marcadores de valores grises/negros.',
     sessions: [
       { code: 'S1', guided: '3 texturas orgánicas (corteza, escamas, humo/cristal) + hibridación animal.', challenge: 'Criatura de dos conceptos ("Llave + serpiente" o similar).' },
       { code: 'S2', guided: 'Diseño de objetos y reliquias fantásticas (amuleto, frasco, cerradura).', challenge: 'Objeto o reliquia de la criatura aplicando texturas del mes.' },
       { code: 'S3', guided: 'Entornos y espacios fantásticos en miniatura (primer plano, plano medio, fondo).', challenge: 'Hábitat de la criatura en 20 minutos con texturas orgánicas coherentes.' },
-      { code: 'S4', guided: 'Variaciones anatómicas y criaturas híbridas con siluetas reconocibles.', challenge: 'Dibuja a la familia de tu criatura (papá, mamá, hermana, hermano).' },
-      { code: 'S5', guided: 'Composición narrativa reuniendo criatura, objeto/hábitat y punto focal.', challenge: 'Escena fantástica de cierre en 20 minutos lista para portafolio.' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: lámina tipo página de guía ilustrada reuniendo tu criatura original, su reliquia mágica y un vistazo de su hábitat con texturas coherentes.', challenge: 'Exponer tu lámina como arte conceptual de tu propio universo explicando cómo se conectan los tres elementos.' }
     ]
   },
   nov: {
@@ -166,10 +163,14 @@ export const MONTHLY_CURRICULUM = {
     sessions: [
       { code: 'S1', guided: 'Síntesis de identidad y propuesta de valor conectando lo que dibujas con lo que ofreces.', challenge: 'Tarjeta o bio de presentación en 20 minutos para redes o eventos.' },
       { code: 'S2', guided: 'Curaduría y ficha de 3 piezas del año (Problema, Solución visual, Resultado).', challenge: 'Lámina de pieza destacada en 20 min con 1 imagen, 1 titular y 1 CTA.' },
-      { code: 'S3', guided: 'Estructura de presentación para clientes o redes en pocos segundos.', challenge: 'Lámina de venta o portafolio en 20 minutos con imagen, titular y CTA.' }
+      { code: 'S3', guided: 'Estructura de presentación para clientes o redes en pocos segundos.', challenge: 'Lámina de venta o portafolio en 20 minutos con imagen, titular y CTA.' },
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: armar tu mini-portafolio de presentación integrando propuesta de valor, tus 3 piezas curadas con ficha técnica y estructura para clientes/redes.', challenge: 'Presentar tu portafolio frente al grupo explicando qué haces, mostrando tus 3 piezas y cerrando con tu llamado a la acción (CTA).' }
     ]
   }
 };
+
+// Compatibilidad con registros antiguos que usaban clave 'jun' antes de mover Acuarela a julio
+Object.defineProperty(MONTHLY_CURRICULUM, 'jun', { value: MONTHLY_CURRICULUM.jul, enumerable: false });
 
 export function getRegionById(regionId) {
   return OFFICIAL_REGIONS.find((r) => r.id === regionId) || OFFICIAL_REGIONS[0];
