@@ -6,6 +6,7 @@ import {
   VENEZUELA_BANKS,
   ENCOUNTER_STRUCTURE_120,
   MONTHLY_CURRICULUM,
+  getEncounterResources,
   getRegionById,
   buildSedeName
 } from './curriculum.js';
@@ -440,14 +441,40 @@ function renderQuorumAlertBanner(containerId, encounter) {
 
 function renderClassGuide(containerId, encounter) {
   const el = document.getElementById(containerId);
-  const month = MONTHLY_CURRICULUM[encounter.monthKey || 'jun'] || MONTHLY_CURRICULUM.jun;
+  const month = MONTHLY_CURRICULUM[encounter.monthKey || 'jul'] || MONTHLY_CURRICULUM.jul;
   const session = month.sessions[encounter.sessionIndex || 0] || month.sessions[0];
+  const res = getEncounterResources(encounter.monthKey || 'jul', encounter.sessionIndex || 0);
+
+  let downloadsHtml = '';
+  if (res && encounter.date) {
+    const startIso = `${encounter.date}T${encounter.timeStart || '10:00'}:00-04:00`;
+    const diffMs = new Date(startIso).getTime() - Date.now();
+    const diffDays = Math.ceil(diffMs / 86400000);
+    if (diffDays <= 7 && diffDays >= -1) {
+      downloadsHtml = `
+        <div style="margin-top:12px;padding:12px;border-radius:12px;background:#FFF7CC;border:2px solid #0B0B0F;box-shadow:3px 3px 0 #0B0B0F;">
+          <div style="font-weight:800;font-size:13px;color:#0B0B0F;margin-bottom:8px;">Material del encuentro listo (disponible 7 días antes)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${res.guide ? `<a class="btn btn--yellow btn--sm" href="${res.guide}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Descargar guía del embajador (PDF)</a>` : ''}
+            ${res.slides ? `<a class="btn btn--outline btn--sm" href="${res.slides}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;background:#FFFFFF;">Descargar diapositivas TV/proyector (PDF)</a>` : ''}
+          </div>
+        </div>
+      `;
+    } else if (diffDays > 7) {
+      downloadsHtml = `
+        <div style="margin-top:10px;padding:8px 12px;border-radius:10px;background:#F2EAFA;border:1.5px dashed #AA57F7;font-size:12.5px;color:#3A2557;font-weight:600;">
+          La guía del embajador y las diapositivas de este encuentro se habilitan automáticamente 7 días antes de la fecha (faltan ${diffDays} días).
+        </div>
+      `;
+    }
+  }
 
   el.innerHTML = `
     <div class="svg-inline">${icon('palette', 15)} <strong>Guía de clase (${month.month} · ${session.code}): ${month.theme}</strong></div>
     <div><strong>Materiales:</strong> ${month.materials}</div>
     <div><strong>Práctica guiada:</strong> ${session.guided}</div>
     <div><strong>Reto contrareloj:</strong> ${session.challenge}</div>
+    ${downloadsHtml}
     <div class="guide-steps-120">
       <strong class="svg-inline">${icon('clock', 13)} Estructura del encuentro (120 min):</strong>
       ${ENCOUNTER_STRUCTURE_120.map((b) => `<span>• <strong>${b.block}:</strong> ${b.activity}</span>`).join('')}

@@ -236,3 +236,168 @@ export const VENEZUELA_BANKS = [
   '0163 - Banco del Tesoro',
   '0175 - Bicentenario'
 ];
+
+export const ENCOUNTER_RESOURCES = {
+    "mar-3":  {
+                  "slides":  "https://drive.google.com/file/d/1E1WuR_pyQfOKBeeIIMmKkTkrAyzvvPbF/view",
+                  "guide":  "https://drive.google.com/file/d/17VDpzExEar41ikGu7Co-1tTJg7r9sbOz/view"
+              },
+    "sep-3":  {
+                  "slides":  "https://drive.google.com/file/d/1GZBnLrdffB6vxfUsNUGfCfcP84cgLGcf/view",
+                  "guide":  "https://drive.google.com/file/d/1TKS3k3_whPGKe2TcUo2q5SaVxicxu5Vy/view"
+              },
+    "nov-3":  {
+                  "slides":  "https://drive.google.com/file/d/1h-5ubK6TqiSAe-OhGacV56_Z_vyvFCDM/view",
+                  "guide":  "https://drive.google.com/file/d/12cvoa0f-FrUEODuYifZLi4jLYYSt-zxW/view"
+              },
+    "jul-0":  {
+                  "slides":  "https://drive.google.com/file/d/1VS-nBM0_LNQlXdsxYVCJC-sz-XAQip4J/view",
+                  "guide":  "https://drive.google.com/file/d/1KNF-A6VIS39aYEk1lTKrQznDi8JyJEnu/view"
+              },
+    "abr-1":  {
+                  "slides":  "https://drive.google.com/file/d/1jAbav2peKPLo8ySgOZvjhNk_HcQA9FXT/view",
+                  "guide":  "https://drive.google.com/file/d/1RyplbqZKd-s6AYZt_9s3y-T4cfzxISID/view"
+              },
+    "oct-0":  {
+                  "slides":  "https://drive.google.com/file/d/17aEvLqoJ1th27fH9xlHXRuqXOlQItbbk/view",
+                  "guide":  "https://drive.google.com/file/d/1UVrW-Ld-juhaBHp2sieL_KKJKaA22uFt/view"
+              },
+    "jul-1":  {
+                  "slides":  "https://drive.google.com/file/d/1AgeRw4ebMI7l62jNWoIM2TQ6oV4WB1Ov/view",
+                  "guide":  "https://drive.google.com/file/d/1J1biHU9RVyUJWwGlf8sOyqJLLNRVqyCV/view"
+              },
+    "mar-1":  {
+                  "slides":  "https://drive.google.com/file/d/1uYM7l2vF4aIziReUSSTODBCBlXt2P0jk/view",
+                  "guide":  "https://drive.google.com/file/d/14ByEv9_QmxVwjjyHadw4vHpTPTTxJ_qq/view"
+              },
+    "feb-3":  {
+                  "slides":  "https://drive.google.com/file/d/1gokmb2NWxIdXnJ0vlP-3rKxqX9CKymsp/view",
+                  "guide":  "https://drive.google.com/file/d/1eISkcxJkrpvlldVC-cPraQn3OowUJ97T/view"
+              },
+    "ago-2":  {
+                  "slides":  "https://drive.google.com/file/d/1vz2ILD8s3YrWxUseuAhipA3WxbRTloUC/view",
+                  "guide":  "https://drive.google.com/file/d/1AMLOH07bNnKarFDH4nWZ1cROgiwUrW2o/view"
+              },
+    "oct-1":  {
+                  "slides":  "https://drive.google.com/file/d/1WcR9v-dM_X8QhjwTpEZz66R1MMoU0KlF/view",
+                  "guide":  "https://drive.google.com/file/d/179EjtyBK1Wgnm_M6qnKBlkw6NPPOiu0O/view"
+              },
+    "ago-1":  {
+                  "slides":  "https://drive.google.com/file/d/16_sZuoKvKswRCFmfeRu9uvj7WhOKUtFD/view",
+                  "guide":  "https://drive.google.com/file/d/1uZ3YNjzLQHIBUQWo6_AODfuVmHk_03d1/view"
+              },
+    "ene-1":  {
+                  "slides":  "https://drive.google.com/file/d/1Ru-vr6OmxTnC8ytunDzbOe0_6pgwifSN/view",
+                  "guide":  "https://drive.google.com/file/d/1PnYHn1twhSfTSMj5gGwz6l_9CMQLGbFV/view"
+              },
+    "nov-2":  {
+                  "slides":  "https://drive.google.com/file/d/1RvUcGZH6yHkhPLMjDyHPtTsiljRE7Vlj/view",
+                  "guide":  "https://drive.google.com/file/d/1S0YHRJnUA3Ss9u9Kb8f9wHNI3Ea3EFF0/view"
+              },
+    "mar-0":  {
+                  "slides":  "https://drive.google.com/file/d/17MojrDBi2EG1s-OUZJDSxhw8_8x2QBll/view",
+                  "guide":  "https://drive.google.com/file/d/1-Q9hujMBEPwQA9vvj8m6wXFtxYe7aHG2/view"
+              },
+    "jul-2":  {
+                  "slides":  "https://drive.google.com/file/d/1F40thmRLC3uiC5-V2K5ackHQ_N65vZ0G/view",
+                  "guide":  "https://drive.google.com/file/d/1EsUi8nuO60yJecBbhdeOTm4AM1tZYVgn/view"
+              },
+    "abr-2":  {
+                  "slides":  "https://drive.google.com/file/d/1aPHB9bsUPQlj6y8vNDGw6HaGHuKdwO2h/view",
+                  "guide":  "https://drive.google.com/file/d/17y5iwK4XFlLFMm1bQRxhFAb4KFNOrmip/view"
+              },
+    "may-0":  {
+                  "slides":  "https://drive.google.com/file/d/16Fzpgclvl6fipRAQ3QAt74vDuXUTApdx/view",
+                  "guide":  "https://drive.google.com/file/d/1vslnKKXvdmGN5RGEEhe5Dep4ckTTkm5j/view"
+              },
+    "oct-3":  {
+                  "slides":  "https://drive.google.com/file/d/1Vxyz5uJNniU7M0goEU_-_ShgLfDB8B2l/view",
+                  "guide":  "https://drive.google.com/file/d/1IHLECbneYLIK8dy2o4EiLjsN0QWOaFBk/view"
+              },
+    "mar-2":  {
+                  "slides":  "https://drive.google.com/file/d/1H1FWJZlNPgh2bKHLKiZqfhS9TS7OV5uu/view",
+                  "guide":  "https://drive.google.com/file/d/1fhyVs04rw2WfXWTKJyePAg_V0jsCUKYC/view"
+              },
+    "may-1":  {
+                  "slides":  "https://drive.google.com/file/d/14C0B2aGBBd5dfQSoYzeTDlMvR8Fh1AZr/view",
+                  "guide":  "https://drive.google.com/file/d/1mpGQXDRaUOmc9WtBpCqe04RlYPTjhtB8/view"
+              },
+    "ago-0":  {
+                  "slides":  "https://drive.google.com/file/d/1HbjBXSa0BsdGSR4CeJ3Xg-0h5upmgSFd/view",
+                  "guide":  "https://drive.google.com/file/d/1tgzgK_oS8vT258G0-wMXpVimVlIL2Z_Z/view"
+              },
+    "ene-0":  {
+                  "slides":  "https://drive.google.com/file/d/17Xy1XOh768GSmiczuhNhYXzbKHS2cm2G/view",
+                  "guide":  "https://drive.google.com/file/d/1aLMZeT7vg1B7ZlSP7XGnEE-tbxkUXpIL/view"
+              },
+    "sep-1":  {
+                  "slides":  "https://drive.google.com/file/d/1hC_go9Oko--1WlbW2JfMnQ7y-j_sg6Z0/view",
+                  "guide":  "https://drive.google.com/file/d/1m8mCbiLxsIXnk4Tc57pP9KvURCTgg_Wb/view"
+              },
+    "feb-2":  {
+                  "slides":  "https://drive.google.com/file/d/1afJ87ZtSbSWYlm3dy4EAWDnhj5qRgvvK/view",
+                  "guide":  "https://drive.google.com/file/d/1O9B1sBb7EaXX3BxJDwEbky5evC7kT2zp/view"
+              },
+    "feb-0":  {
+                  "slides":  "https://drive.google.com/file/d/1yPxR0CD3v-wyXxihYSODeyC7Gr2qfuNK/view",
+                  "guide":  "https://drive.google.com/file/d/1T4uV46npAOSvbUEdKm0_BC9Z-qLdlF0S/view"
+              },
+    "sep-0":  {
+                  "slides":  "https://drive.google.com/file/d/1G9zNtCcurh8GANFiDAKP-4dghgN9Ygmd/view",
+                  "guide":  "https://drive.google.com/file/d/1d-5GtrupnxqOc-4F1sQj7bbO73SQpa8d/view"
+              },
+    "feb-1":  {
+                  "slides":  "https://drive.google.com/file/d/1ocMoImbApEWX9pgncg3UJUil2G8jY2NG/view",
+                  "guide":  "https://drive.google.com/file/d/1Qz5YN0urIYSEpaIJ-GBPVxz17vNiYDTI/view"
+              },
+    "may-3":  {
+                  "slides":  "https://drive.google.com/file/d/1CS-5Aa9ZZdra6ee53prLvkpWPPnKBVP9/view",
+                  "guide":  "https://drive.google.com/file/d/19PaXShSPOkdT1MnVyMPJp36mTQIxCcgJ/view"
+              },
+    "sep-2":  {
+                  "slides":  "https://drive.google.com/file/d/1qmyJi8SMA9gZxq4EN9LnA8C6A8yEyxYt/view",
+                  "guide":  "https://drive.google.com/file/d/1PWP39zPifcJcl6E1qPKiX0FnAjMh9dhO/view"
+              },
+    "ene-2":  {
+                  "slides":  "https://drive.google.com/file/d/1zEI7_WQX7aoCtmEYtWm0ICNtOZETvpnQ/view",
+                  "guide":  "https://drive.google.com/file/d/1FLpiyBHbrZWrKjwtg2ayTB-Lv_r_g5zf/view"
+              },
+    "nov-1":  {
+                  "slides":  "https://drive.google.com/file/d/1KLQPTUsbyuuwmQYHAW_2VdpeZKXHcfxA/view",
+                  "guide":  "https://drive.google.com/file/d/1_aBFOlhKWF31AfaOvQO_N5nICbO5tRw5/view"
+              },
+    "abr-0":  {
+                  "slides":  "https://drive.google.com/file/d/1DkwQvHlipplaOhOwSMBh2KS4OMNy5A0n/view",
+                  "guide":  "https://drive.google.com/file/d/1dKPP025OKnRsIfe6GjOZgWi4gyi3ENVx/view"
+              },
+    "abr-3":  {
+                  "slides":  "https://drive.google.com/file/d/1b1m0QmUTBs67NKXblszoOzAsFbQkAIgn/view",
+                  "guide":  "https://drive.google.com/file/d/1_iDYnhOVH-GgapbRd5JH12bznJl869d8/view"
+              },
+    "jul-3":  {
+                  "slides":  "https://drive.google.com/file/d/1dx3U27BqfHfvSeELAYyUClzJAoyJA_72/view",
+                  "guide":  "https://drive.google.com/file/d/1d59rnMmgpySmiax0p5ysBd41tOCf8Jht/view"
+              },
+    "oct-2":  {
+                  "slides":  "https://drive.google.com/file/d/1f9OJG7Lszz2bjKMeu1uNCWImatkYGBak/view",
+                  "guide":  "https://drive.google.com/file/d/1hPXucCYTFk9M4dc8E-j1Q7WbHVl-vWaA/view"
+              },
+    "may-2":  {
+                  "slides":  "https://drive.google.com/file/d/1_XJVRWu6zKxfOIw3bJed-zmHOwdDLfCt/view",
+                  "guide":  "https://drive.google.com/file/d/148AFdn-XOxIg-ALpAujWYbaqlz3XmVnA/view"
+              },
+    "ago-3":  {
+                  "slides":  "https://drive.google.com/file/d/1V5baKy91vJuwWVz5COVRORZ9pzvZAZVl/view",
+                  "guide":  "https://drive.google.com/file/d/1SBSOVefxZfFcABOFVQg8Oxy_JJkkNX58/view"
+              },
+    "nov-0":  {
+                  "slides":  "https://drive.google.com/file/d/1lgNIoC5MWs-yz5Qe2yvTQHQmHv9cq_sG/view",
+                  "guide":  "https://drive.google.com/file/d/1j19nVFh35AehmdcWfzOmTcZs3CF1V0o-/view"
+              }
+};
+
+export function getEncounterResources(monthKey, sessionIndex = 0) {
+  const mk = monthKey === 'jun' ? 'jul' : (monthKey || 'ene');
+  const idx = Number(sessionIndex) || 0;
+  return ENCOUNTER_RESOURCES[${mk}-] || null;
+}
