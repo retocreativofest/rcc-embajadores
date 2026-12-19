@@ -194,6 +194,21 @@ function doGet(e) {
       return jsonOut(getDisponibilidad_(ss));
     }
 
+    if (action === 'validar_pase_mensual') {
+      const codigo = String(e.parameter.codigo || '').trim().toUpperCase();
+      if (!codigo) return jsonOut({ ok: false, valido: false, error: 'codigo_club' });
+      const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+      const v = ventas.find((x) => String(x.codigo_qr_asignado || '').trim().toUpperCase() === codigo);
+      if (!v) return jsonOut({ ok: false, valido: false, error: 'codigo_club' });
+      if (String(v.estado_pago || '').trim().toLowerCase() !== 'verificado') {
+        return jsonOut({ ok: false, valido: false, error: 'codigo_pendiente' });
+      }
+      if (String(v.tipo_ticket || '').trim().toLowerCase() !== 'pase_mensual') {
+        return jsonOut({ ok: false, valido: false, error: 'codigo_no_mensual' });
+      }
+      return jsonOut({ ok: true, valido: true, codigo: codigo, nombre: v.nombre || '' });
+    }
+
     if (action === 'consultar_cupo') {
       const email = String(e.parameter.email || '').trim().toLowerCase();
       const ref = String(e.parameter.ref || '').trim().toUpperCase();
