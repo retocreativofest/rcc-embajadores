@@ -1096,6 +1096,30 @@ function limpiarVencidosTelegram() {
   });
 }
 
+function procesarMensajesTelegram() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const lastId = Number(props.getProperty('TELEGRAM_LAST_UPDATE_ID') || 0);
+    const res = tgApi_('getUpdates', {
+      offset: lastId ? (lastId + 1) : 0,
+      timeout: 0,
+      limit: 30,
+      allowed_updates: ['message']
+    });
+    if (!res || !res.ok || !Array.isArray(res.result) || !res.result.length) return;
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const maxId = res.result[res.result.length - 1].update_id;
+    props.setProperty('TELEGRAM_LAST_UPDATE_ID', String(maxId));
+    res.result.forEach((u) => {
+      try { handleTelegramWebhook_(ss, u); } catch (err) {}
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function activarBotTelegram() {
   const props = PropertiesService.getScriptProperties();
   const token = props.getProperty('TELEGRAM_BOT_TOKEN');
@@ -1104,14 +1128,20 @@ function activarBotTelegram() {
   if (!me || !me.ok || !me.result) throw new Error('Token inválido: ' + JSON.stringify(me));
   props.setProperty('TELEGRAM_BOT_USERNAME', me.result.username || '');
 
-  const webUrl = props.getProperty('APPS_SCRIPT_EXEC_URL') || ScriptApp.getService().getUrl();
-  if (!webUrl) throw new Error('Agrega APPS_SCRIPT_EXEC_URL en Propiedades del script.');
-  const wh = tgApi_('setWebhook', { url: webUrl });
-  if (!wh || !wh.ok) throw new Error('Error configurando webhook: ' + JSON.stringify(wh));
+  // Apps Script siempre devuelve 302 en doPost y Telegram no sigue redirecciones 302.
+  // Por eso eliminamos el webhook y usamos getUpdates cada 1 minuto (100% confiable y $0).
+  tgApi_('deleteWebhook', { drop_pending_updates: false });
 
-  const exists = ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'limpiarVencidosTelegram');
-  if (!exists) {
+  const triggers = ScriptApp.getProjectTriggers();
+  const hasPoller = triggers.some((t) => t.getHandlerFunction() === 'procesarMensajesTelegram');
+  if (!hasPoller) {
+    ScriptApp.newTrigger('procesarMensajesTelegram').timeBased().everyMinutes(1).create();
+  }
+  const hasCleaner = triggers.some((t) => t.getHandlerFunction() === 'limpiarVencidosTelegram');
+  if (!hasCleaner) {
     ScriptApp.newTrigger('limpiarVencidosTelegram').timeBased().everyDays(1).atHour(9).create();
   }
-  return { ok: true, bot: '@' + me.result.username, webhook: webUrl, triggerDiario: true };
+
+  procesarMensajesTelegram();
+  return { ok: true, bot: '@' + me.result.username, mode: 'polling_1min', triggerDiario: true };
 }
