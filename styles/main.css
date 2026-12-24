@@ -1215,3 +1215,352 @@ dialog.modal::backdrop { background: rgba(11, 11, 15, 0.65); }
     padding: 14px;
   }
 }
+
+/* ===== PDF Detail Table & Pre-payment Estimate ===== */
+.pdf-estimate-banner {
+  background: #FFF3C4;
+  border: 1.5px solid #B45309;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #78350F;
+  margin-bottom: 8px;
+}
+.pdf-detail-table th,
+.pdf-detail-table td {
+  font-size: 10.5px;
+  padding: 5px 6px;
+  vertical-align: middle;
+}
+
+/* ===== Coordination Tabs & Diego Admin Panel ===== */
+.coord-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px;
+  min-width: 0;
+}
+.coord-tab {
+  font-family: var(--display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 9px 6px;
+  border-radius: 12px;
+  border: 2.5px solid var(--ink);
+  background: var(--white);
+  color: var(--muted);
+  cursor: pointer;
+  text-align: center;
+  min-width: 0;
+}
+.coord-tab.active {
+  background: var(--yellow);
+  color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.diego-hero {
+  background: var(--ink);
+  color: var(--white);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  padding: 13px 14px;
+  box-shadow: 4px 4px 0 var(--purple);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.diego-hero__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.diego-hero__lbl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--cyan);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.diego-hero__bs {
+  font-family: var(--display);
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--yellow);
+  line-height: 1.1;
+  margin-top: 2px;
+}
+.diego-hero__usd {
+  font-size: 0.78rem;
+  color: #E2DAF0;
+  font-weight: 700;
+  margin-top: 2px;
+}
+.diego-bcv-box {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  border-radius: 12px;
+  padding: 7px 10px;
+  display: grid;
+  gap: 3px;
+  min-width: 128px;
+}
+.diego-bcv-box label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #D9D0E6;
+}
+.diego-bcv-box input {
+  width: 100%;
+  background: var(--white);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 4px 7px;
+  font-family: var(--display);
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-align: right;
+}
+.diego-bcv-box small {
+  font-size: 0.62rem;
+  color: var(--cyan);
+}
+.diego-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.diego-kpi {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+  min-width: 0;
+}
+.diego-kpi strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diego-kpi span {
+  font-size: 0.65rem;
+  color: #D4CBE3;
+  font-weight: 600;
+}
+
+.diego-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.diego-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.diego-chip {
+  font-family: var(--display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+.diego-chip.active {
+  background: var(--ink);
+  color: var(--yellow);
+}
+.diego-btn-add {
+  font-family: var(--display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--cyan);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.diego-local-card {
+  background: var(--white);
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: 4px 4px 0 var(--ink);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.diego-local-card.paid {
+  background: #F6FEF8;
+  border-color: #16A34A;
+  box-shadow: 4px 4px 0 #16A34A;
+}
+.diego-lc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.diego-lc-title {
+  font-family: var(--display);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.diego-lc-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+  font-weight: 700;
+}
+.diego-amount-strip {
+  background: var(--cyansoft);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.diego-local-card.paid .diego-amount-strip {
+  background: #DCFCE7;
+  border-color: #16A34A;
+}
+.diego-amt-bs {
+  font-family: var(--display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.diego-amt-usd {
+  font-size: 0.76rem;
+  color: var(--violet);
+  font-weight: 700;
+  margin-top: 2px;
+}
+.diego-amt-date {
+  text-align: right;
+  background: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 5px 9px;
+}
+.diego-amt-date small {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.diego-amt-date b {
+  font-family: var(--display);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.diego-dual-amounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.diego-dual-box {
+  background: var(--paper);
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  padding: 7px 9px;
+  font-size: 0.72rem;
+  min-width: 0;
+}
+.diego-dual-box span {
+  display: block;
+  color: var(--muted);
+  font-weight: 700;
+}
+.diego-dual-box strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 0.85rem;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.diego-bank-box {
+  background: #FFFDF0;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 11px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.78rem;
+  min-width: 0;
+}
+.diego-bank-box h4 {
+  font-family: var(--display);
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--violet);
+  margin: 0 0 2px;
+  letter-spacing: 0.04em;
+}
+.diego-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.diego-kv span { color: var(--muted); }
+.diego-kv b {
+  color: var(--ink);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.diego-kv b.text { font-family: var(--body); }
+.diego-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.diego-btn-wa {
+  background: #22C55E;
+  color: #FFFFFF;
+}
+.diego-pay-close {
+  background: var(--soft);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+}
+.diego-pay-close .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

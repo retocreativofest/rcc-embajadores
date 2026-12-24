@@ -48,8 +48,24 @@ function setup() {
     'tipo_ticket', 'codigo_qr', 'confirmado_en', 'escaneado', 'escaneado_en'
   ]);
   setupVentas(ss);
+  setupLocales(ss);
   getOrCreateDriveFolder();
-  return { ok: true, message: 'Hojas (incluyendo Ventas) y carpeta de Drive listas.' };
+  return { ok: true, message: 'Hojas (incluyendo Ventas y Locales) y carpeta de Drive listas.' };
+}
+
+function setupLocales(ssOpt) {
+  const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheet(ss, 'Locales', [
+    'id', 'venue', 'sede', 'embajador_email', 'manager', 'address',
+    'bank', 'rif', 'pm_phone', 'wa_phone', 'actualizado_en'
+  ], [
+    [
+      'neo-cafe', 'Neo Café', 'Fucsia Creativa', 'mentemilenial@gmail.com',
+      'Neo Café', 'C.C. San Ignacio, Chacao, Caracas',
+      '', '', '', '', new Date().toISOString()
+    ]
+  ]);
+  return { ok: true, message: 'Pestaña Locales lista.' };
 }
 
 function setupVentas(ssOpt) {
@@ -155,13 +171,24 @@ function normalizeEncIds_(raw) {
   if (raw instanceof Date && !isNaN(raw.getTime())) {
     return [Utilities.formatDate(raw, Session.getScriptTimeZone() || 'America/Caracas', 'yyyy-MM-dd')];
   }
+  const months = {
+    jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+    jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+  };
   return String(raw || '')
     .split(',')
     .map((s) => {
       const t = s.trim();
       if (!t) return '';
-      const iso = t.match(/(\d{4}-\d{2}-\d{2})/);
-      if (iso) return iso[1];
+      const iso = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return iso[1] + '-' + iso[2] + '-' + iso[3];
+      const dmy = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (dmy) return dmy[3] + '-' + ('0' + dmy[2]).slice(-2) + '-' + ('0' + dmy[1]).slice(-2);
+      const en = t.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b/i);
+      if (en) {
+        const mm = months[en[1].slice(0, 3).toLowerCase()];
+        return en[3] + '-' + mm + '-' + ('0' + en[2]).slice(-2);
+      }
       const dt = new Date(t);
       if (!isNaN(dt.getTime()) && /[A-Za-z]{3}\s+\d{1,2}\s+\d{4}/.test(t)) {
         return Utilities.formatDate(dt, Session.getScriptTimeZone() || 'America/Caracas', 'yyyy-MM-dd');
@@ -304,6 +331,56 @@ function doGet(e) {
       return jsonOut({ ok: true, ventas: pendientes });
     }
 
+    if (action === 'admin_locales_data') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(e.parameter.pin || '') !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
+      setupLocales(ss);
+      const locales = sheetToObjects(ss.getSheetByName('Locales'))
+        .filter((l) => String(l.venue || l.id || '').trim() !== '');
+      const encounters = sheetToObjects(ss.getSheetByName('Encuentros')).map((enc) => {
+        const normId = (normalizeEncIds_(enc.id)[0] || String(enc.id || '').trim());
+        const normFecha = (normalizeEncIds_(enc.fecha)[0] || String(enc.fecha || '').trim());
+        return {
+          id: normId,
+          embajador_email: enc.embajador_email || '',
+          titulo: enc.titulo || '',
+          mes_key: enc.mes_key || '',
+          sesion_idx: enc.sesion_idx || 0,
+          fecha: normFecha || normId,
+          hora_inicio: enc.hora_inicio || '',
+          hora_fin: enc.hora_fin || '',
+          local: enc.local || '',
+          direccion: enc.direccion || '',
+          encargado: enc.encargado || '',
+          pago_lj_estado: enc.pago_lj_estado || 'pending',
+          pago_lj_fecha: enc.pago_lj_fecha || '',
+          pago_lj_metodo: enc.pago_lj_metodo || '',
+          pago_lj_ref: enc.pago_lj_ref || ''
+        };
+      });
+      const inscriptions = sheetToObjects(ss.getSheetByName('Inscripciones')).map((ins) => ({
+        encuentro_id: (normalizeEncIds_(ins.encuentro_id)[0] || String(ins.encuentro_id || '').trim()),
+        codigo_qr: String(ins.codigo_qr || '').trim().toUpperCase(),
+        escaneado: Boolean(ins.escaneado === true || String(ins.escaneado).toLowerCase() === 'true')
+      }));
+      const ventas = sheetToObjects(ss.getSheetByName('Ventas'))
+        .filter((v) => String(v.estado_pago || '').trim().toLowerCase() === 'verificado')
+        .map((v) => ({
+          venta_id: v.venta_id || '',
+          nombre: v.nombre || '',
+          tipo_ticket: v.tipo_ticket || 'un_encuentro',
+          encuentro_ids: normalizeEncIds_(v.encuentro_ids),
+          monto_usd: Number(v.monto_usd || 0),
+          tasa_bcv: Number(String(v.tasa_bcv || 0).replace(',', '.')),
+          monto_bs: Number(String(v.monto_bs || 0).replace(',', '.')),
+          consumo_local_real_usd: Number(String(v.consumo_local_real_usd || 0).replace(',', '.')),
+          codigo_qr_asignado: String(v.codigo_qr_asignado || '').trim().toUpperCase(),
+          fecha_pago: v.fecha_pago || ''
+        }));
+      return jsonOut({ ok: true, locales, encounters, inscriptions, ventas });
+    }
+
     if (action === 'list_ambassadors') {
       const cfg = getConfigMap(ss);
       const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
@@ -344,9 +421,16 @@ function doGet(e) {
       const cfg = getConfigMap(ss);
       const profile = auth.profile ? Object.assign({}, auth.profile, { clave_acceso: '' }) : null;
       const encuentros = sheetToObjects(ss.getSheetByName('Encuentros'))
-        .filter((x) => !email || String(x.embajador_email).toLowerCase() === email);
+        .filter((x) => !email || String(x.embajador_email).toLowerCase() === email)
+        .map((x) => Object.assign({}, x, {
+          id: normalizeEncIds_(x.id)[0] || String(x.id || '').trim(),
+          fecha: normalizeEncIds_(x.fecha)[0] || String(x.fecha || '').trim()
+        }));
       const encIds = encuentros.map((x) => x.id);
-      const inscripcionesRaw = sheetToObjects(ss.getSheetByName('Inscripciones'));
+      const inscripcionesRaw = sheetToObjects(ss.getSheetByName('Inscripciones'))
+        .map((r) => Object.assign({}, r, {
+          encuentro_id: normalizeEncIds_(r.encuentro_id)[0] || String(r.encuentro_id || '').trim()
+        }));
 
       const inscMap = {};
       inscripcionesRaw.forEach((r) => {
@@ -879,6 +963,43 @@ function doPost(e) {
       return jsonOut({ ok: true });
     }
 
+    if (action === 'save_local_profile') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) {
+        return jsonOut({ ok: false, error: 'PIN inválido' });
+      }
+      setupLocales(ss);
+      const localSheet = ss.getSheetByName('Locales');
+      const lp = payload.local || {};
+      const venueName = String(lp.venue || '').trim();
+      if (!venueName) return jsonOut({ ok: false, error: 'Escribe el nombre del local.' });
+      const rawId = String(lp.id || venueName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+      const rows = sheetToObjects(localSheet);
+      const existing = rows.find((r) => String(r.id || '').trim().toLowerCase() === rawId.toLowerCase()
+        || String(r.venue || '').trim().toLowerCase() === venueName.toLowerCase());
+      const nowIso = new Date().toISOString();
+      const values = [
+        rawId,
+        venueName,
+        String(lp.sede || '').trim(),
+        String(lp.embajador_email || '').trim().toLowerCase(),
+        String(lp.manager || '').trim(),
+        String(lp.address || '').trim(),
+        String(lp.bank || '').trim(),
+        String(lp.rif || '').trim(),
+        String(lp.pm_phone || '').trim(),
+        String(lp.wa_phone || '').trim(),
+        nowIso
+      ];
+      if (existing) {
+        localSheet.getRange(existing._row, 1, 1, values.length).setValues([values]);
+      } else {
+        localSheet.appendRow(values);
+      }
+      return jsonOut({ ok: true, id: rawId });
+    }
+
     if (action === 'coord_update') {
       const cfg = getConfigMap(ss);
       const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
@@ -894,7 +1015,12 @@ function doPost(e) {
       if (payload.localPayment && payload.encounterId) {
         const encSheet = ss.getSheetByName('Encuentros');
         const rows = sheetToObjects(encSheet);
-        const enc = rows.find((r) => r.id === payload.encounterId);
+        const targetId = (normalizeEncIds_(payload.encounterId)[0] || String(payload.encounterId).trim());
+        const enc = rows.find((r) => {
+          const rid = normalizeEncIds_(r.id)[0] || String(r.id || '').trim();
+          const rf = normalizeEncIds_(r.fecha)[0] || String(r.fecha || '').trim();
+          return rid === targetId || rf === targetId;
+        });
         if (enc) {
           encSheet.getRange(enc._row, 19, 1, 4).setValues([[
             'synced',
@@ -902,6 +1028,31 @@ function doPost(e) {
             payload.localPayment.method || '',
             payload.localPayment.reference || ''
           ]]);
+        } else {
+          encSheet.appendRow([
+            targetId,
+            String(payload.embajadorEmail || '').trim().toLowerCase(),
+            String(payload.encounterTitle || 'Encuentro Club'),
+            '',
+            0,
+            targetId,
+            '17:30',
+            '19:30',
+            String(payload.venue || ''),
+            String(payload.address || ''),
+            String(payload.manager || ''),
+            '',
+            'conforme',
+            false,
+            false,
+            false,
+            '',
+            '',
+            'synced',
+            payload.localPayment.date || '',
+            payload.localPayment.method || '',
+            payload.localPayment.reference || ''
+          ]);
         }
       }
       if (payload.ticketPrices) {

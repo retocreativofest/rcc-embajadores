@@ -1,5 +1,7 @@
 import {
   calculateEncounterFinance,
+  getEncounterRegistrations,
+  LOCAL_CONSUMPTION,
   getProfileSedeName,
   formatDateES,
   formatTime12h
@@ -19,12 +21,52 @@ function formatMoneyComma(num) {
 
 export function buildLocalReportHtml(state, encounter) {
   const fin = calculateEncounterFinance(state, encounter.id);
+  const regs = getEncounterRegistrations(state, encounter);
+  const isEstimate = fin.totalScanned === 0 && fin.totalConfirmed > 0;
+  const showSingleQty = isEstimate ? fin.singleConfirmed : fin.singleScanned;
+  const showMonthlyQty = isEstimate ? fin.monthlyConfirmed : fin.monthlyScanned;
+  const showSingleLocal = isEstimate ? fin.confirmedSingleLocalTotal : fin.singleLocalTotal;
+  const showMonthlyLocal = isEstimate ? fin.confirmedMonthlyLocalTotal : fin.monthlyLocalTotal;
+  const showTotalQty = isEstimate ? fin.totalConfirmed : fin.totalScanned;
+  const showTotalLocal = isEstimate ? fin.confirmedLocalPayTotal : fin.localPayTotal;
+
   const dateStr = formatDateES(encounter.date);
   const scheduleStr = `${formatTime12h(encounter.timeStart)} a ${formatTime12h(encounter.timeEnd)}`;
   const isConforme = encounter.conformity !== 'observaciones';
   const sedeName = getProfileSedeName(state.profile);
   const pay = encounter.localPayment || {};
   const isSynced = pay.status === 'synced';
+  const singlePrice = Number(state.profile?.ticketPrices?.un_encuentro || 15);
+  const monthlyPrice = Number(state.profile?.ticketPrices?.pase_mensual || 10);
+
+  const detailRowsHtml = regs.length
+    ? regs.map((reg, idx) => {
+        const isSingle = reg.ticketType === 'un_encuentro';
+        const paidLabel = isSingle
+          ? `$${formatMoneyComma(singlePrice)} · Un encuentro`
+          : `$${formatMoneyComma(monthlyPrice)} · Pase mensual`;
+        const localCredit = isSingle
+          ? LOCAL_CONSUMPTION.un_encuentro
+          : Number(fin.monthlyLocalRate ?? 2);
+        const statusLabel = reg.scanned ? 'QR Escaneado' : 'Confirmado';
+        return `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td><strong>${escapeHtml(reg.name || 'Participante')}</strong></td>
+            <td style="font-family:monospace;font-size:11px;">${escapeHtml(reg.qrCode || '—')}</td>
+            <td>${paidLabel}</td>
+            <td><strong>$${formatMoneyComma(localCredit)}</strong></td>
+            <td>${statusLabel}</td>
+          </tr>
+        `;
+      }).join('')
+    : `
+      <tr>
+        <td colspan="6" style="text-align:center;color:#6B7280;padding:10px;">
+          Aún no hay participantes verificados para esta fecha.
+        </td>
+      </tr>
+    `;
 
   return `
     <div class="pdf-sheet">
@@ -74,12 +116,13 @@ export function buildLocalReportHtml(state, encounter) {
             <span class="pdf-num">2</span>
             <span>ASISTENTES REGISTRADOS EN LA APP</span>
           </div>
+          ${isEstimate ? `<div class="pdf-estimate-banner"><strong>Estimación previa por inscritos confirmados</strong> · Aún no se han escaneado QR en puerta; el total final puede ajustarse el día del encuentro.</div>` : ''}
           <table class="pdf-table">
             <thead>
               <tr>
                 <th>Ticket</th>
                 <th>Consumo incluido por persona</th>
-                <th>QR escaneados</th>
+                <th>${isEstimate ? 'Confirmados' : 'QR escaneados'}</th>
                 <th>Consumo a pagar ($)</th>
               </tr>
             </thead>
@@ -90,8 +133,8 @@ export function buildLocalReportHtml(state, encounter) {
                   <small>Para una sola fecha</small>
                 </td>
                 <td><strong>5 $</strong></td>
-                <td><span class="pdf-cell-box">${fin.singleScanned}</span></td>
-                <td><span class="pdf-cell-box">${formatMoneyComma(fin.singleLocalTotal)}</span></td>
+                <td><span class="pdf-cell-box">${showSingleQty}</span></td>
+                <td><span class="pdf-cell-box">${formatMoneyComma(showSingleLocal)}</span></td>
               </tr>
               <tr>
                 <td>
@@ -99,19 +142,36 @@ export function buildLocalReportHtml(state, encounter) {
                   <small>Cada encuentro del pase de 3</small>
                 </td>
                 <td><strong>${String(fin.monthlyLocalRate ?? 2).replace('.', ',')} $</strong></td>
-                <td><span class="pdf-cell-box">${fin.monthlyScanned}</span></td>
-                <td><span class="pdf-cell-box">${formatMoneyComma(fin.monthlyLocalTotal)}</span></td>
+                <td><span class="pdf-cell-box">${showMonthlyQty}</span></td>
+                <td><span class="pdf-cell-box">${formatMoneyComma(showMonthlyLocal)}</span></td>
               </tr>
               <tr class="pdf-total-row">
                 <td><strong>Total</strong></td>
                 <td></td>
-                <td><span class="pdf-cell-box">${fin.totalScanned}</span></td>
-                <td><span class="pdf-cell-box">${formatMoneyComma(fin.localPayTotal)}</span></td>
+                <td><span class="pdf-cell-box">${showTotalQty}</span></td>
+                <td><span class="pdf-cell-box">${formatMoneyComma(showTotalLocal)}</span></td>
               </tr>
             </tbody>
           </table>
+
+          <div class="pdf-field-label" style="margin-top:10px;">DETALLE PARA VERIFICACIÓN EN LOCAL (SIN TELÉFONOS NI CORREOS)</div>
+          <table class="pdf-table pdf-detail-table">
+            <thead>
+              <tr>
+                <th style="width:28px;">#</th>
+                <th>Participante</th>
+                <th>Código QR</th>
+                <th>Pagó (Ticket)</th>
+                <th>Consumo disponible en local</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${detailRowsHtml}
+            </tbody>
+          </table>
           <p class="pdf-privacy-note">
-            Solo cuentan los QR escaneados en la app durante el encuentro. Sin nombres, edades ni datos de los asistentes.
+            El local usa esta lista para validar cuánto consumo incluye cada participante según su ticket. No incluye teléfonos, correos ni datos personales sensibles.
           </p>
         </section>
 
@@ -122,10 +182,10 @@ export function buildLocalReportHtml(state, encounter) {
           </div>
           <div class="pdf-pay-row">
             <div>
-              <strong>El Club le paga al local</strong><br />
-              <small>El total de la sección 2. Es el consumo incluido en los tickets, que el Club guarda hasta el encuentro.</small>
+              <strong>${isEstimate ? 'Estimación previa a pagar al local' : 'El Club le paga al local'}</strong><br />
+              <small>${isEstimate ? 'Basado en inscritos confirmados (para locales que solicitan pago previo).' : 'El total de la sección 2. Es el consumo incluido en los tickets, que el Club guarda hasta el encuentro.'}</small>
             </div>
-            <div class="pdf-pay-total">${formatMoneyComma(fin.localPayTotal)}</div>
+            <div class="pdf-pay-total">${formatMoneyComma(showTotalLocal)}</div>
           </div>
           <p class="pdf-privacy-note" style="margin: 0 0 8px;">
             Si un asistente pide algo más del menú, lo paga él directamente al local. Eso no entra en este informe.

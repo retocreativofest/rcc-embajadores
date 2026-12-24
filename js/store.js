@@ -138,6 +138,35 @@ function createInitialState() {
   };
 }
 
+const EN_MONTHS = {
+  jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+  jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+};
+
+export function normalizeEncounterId(raw) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    const y = raw.getFullYear();
+    const m = String(raw.getMonth() + 1).padStart(2, '0');
+    const d = String(raw.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const isoMatch = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const dmyMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+  }
+  const enMatch = s.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b/i);
+  if (enMatch) {
+    const mm = EN_MONTHS[enMatch[1].slice(0, 3).toLowerCase()];
+    const dd = String(enMatch[2]).padStart(2, '0');
+    return `${enMatch[3]}-${mm}-${dd}`;
+  }
+  return s;
+}
+
 export function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -146,7 +175,21 @@ export function loadState() {
       saveState(initial);
       return initial;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.encounters)) {
+      parsed.encounters = parsed.encounters.map((enc) => ({
+        ...enc,
+        id: normalizeEncounterId(enc.id) || enc.id,
+        date: normalizeEncounterId(enc.date) || enc.date
+      }));
+    }
+    if (parsed && Array.isArray(parsed.registrations)) {
+      parsed.registrations = parsed.registrations.map((reg) => ({
+        ...reg,
+        encounterId: normalizeEncounterId(reg.encounterId) || reg.encounterId
+      }));
+    }
+    return parsed;
   } catch {
     const initial = createInitialState();
     saveState(initial);
@@ -180,17 +223,49 @@ export function isEncounterUnlocked(encounter) {
   return Boolean(encounter?.reportSubmitted && encounter?.localReportDelivered);
 }
 
+export function getEncounterRegistrations(state, encounterOrId) {
+  const encObj = typeof encounterOrId === 'object' && encounterOrId !== null
+    ? encounterOrId
+    : (state.encounters || []).find((e) =>
+        normalizeEncounterId(e.id) === normalizeEncounterId(encounterOrId)
+        || normalizeEncounterId(e.date) === normalizeEncounterId(encounterOrId)
+      );
+  const matchKeys = new Set();
+  if (typeof encounterOrId === 'string') {
+    const n = normalizeEncounterId(encounterOrId);
+    if (n) matchKeys.add(n);
+    if (encounterOrId.trim()) matchKeys.add(encounterOrId.trim());
+  }
+  if (encObj) {
+    const nid = normalizeEncounterId(encObj.id);
+    const ndate = normalizeEncounterId(encObj.date);
+    if (nid) matchKeys.add(nid);
+    if (ndate) matchKeys.add(ndate);
+  }
+  return (state.registrations || []).filter((r) => {
+    const rn = normalizeEncounterId(r.encounterId);
+    return matchKeys.has(rn) || matchKeys.has(String(r.encounterId || '').trim());
+  });
+}
+
 export function calculateEncounterFinance(state, encounterId) {
-  const regs = state.registrations.filter((r) => r.encounterId === encounterId);
+  const regs = getEncounterRegistrations(state, encounterId);
   const scannedRegs = regs.filter((r) => r.scanned);
 
   const singleScanned = scannedRegs.filter((r) => r.ticketType === 'un_encuentro').length;
   const monthlyScanned = scannedRegs.filter((r) => r.ticketType === 'pase_mensual').length;
 
+  const singleConfirmed = regs.filter((r) => r.ticketType === 'un_encuentro').length;
+  const monthlyConfirmed = regs.filter((r) => r.ticketType === 'pase_mensual').length;
+
   const monthlyLocalRate = getMonthlyLocalRate(state.profile);
   const singleLocalTotal = singleScanned * LOCAL_CONSUMPTION.un_encuentro;
   const monthlyLocalTotal = monthlyScanned * monthlyLocalRate;
   const localPayTotal = singleLocalTotal + monthlyLocalTotal;
+
+  const confirmedSingleLocalTotal = singleConfirmed * LOCAL_CONSUMPTION.un_encuentro;
+  const confirmedMonthlyLocalTotal = monthlyConfirmed * monthlyLocalRate;
+  const confirmedLocalPayTotal = confirmedSingleLocalTotal + confirmedMonthlyLocalTotal;
 
   const singleGross = singleScanned * Number(state.profile.ticketPrices.un_encuentro || 0);
   const monthlyGross = monthlyScanned * Number(state.profile.ticketPrices.pase_mensual || 0);
@@ -205,8 +280,13 @@ export function calculateEncounterFinance(state, encounterId) {
     totalScanned: scannedRegs.length,
     singleScanned,
     monthlyScanned,
+    singleConfirmed,
+    monthlyConfirmed,
     singleLocalTotal,
     monthlyLocalTotal,
+    confirmedSingleLocalTotal,
+    confirmedMonthlyLocalTotal,
+    confirmedLocalPayTotal,
     monthlyLocalRate,
     localPayTotal,
     grossTotal,
