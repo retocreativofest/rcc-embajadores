@@ -502,6 +502,39 @@
             </label>
           </div>
 
+          <div class="divider-label"><span>Datos de pago del Local Aliado</span></div>
+          <p class="muted-text" style="margin:0;">Administración usa estos datos para pagarle el consumo al local y enviarle el comprobante.</p>
+          <div class="form-grid">
+            <label class="field">
+              <span>Encargado del local</span>
+              <input id="set-local-manager" type="text" placeholder="Nombre del encargado" />
+            </label>
+            <label class="field">
+              <span>Banco (Pago Móvil / Transf.)</span>
+              <select id="set-local-bank" required></select>
+            </label>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>RIF o Cédula del local</span>
+              <input id="set-local-rif" type="text" placeholder="J-12345678-9" required />
+            </label>
+            <label class="field">
+              <span>Teléfono Pago Móvil del local</span>
+              <input id="set-local-pm-phone" type="tel" placeholder="0412-5550192" required />
+            </label>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Teléfono / WhatsApp para comprobante</span>
+              <input id="set-local-wa-phone" type="tel" placeholder="0412-5550192" required />
+            </label>
+            <label class="field">
+              <span>Correo del local para comprobante</span>
+              <input id="set-local-email" type="email" placeholder="pagos@local.com" required />
+            </label>
+          </div>
+
           <div class="divider-label"><span>RIF actualizado</span></div>
           <div class="subcard">
             <div class="card__header" style="align-items:center;">
@@ -524,7 +557,7 @@
           </div>
 
           <div class="card__actions">
-            <button class="btn btn--primary" type="submit">Guardar cuenta, RIF y Pago Móvil</button>
+            <button class="btn btn--primary" type="submit">Guardar cuenta, local, RIF y Pago Móvil</button>
             <button id="btn-reset-demo" class="btn btn--ghost" type="button">Restaurar datos demo</button>
           </div>
         </form>
@@ -877,6 +910,10 @@
                   <input id="dl-wa-phone" type="tel" placeholder="584120000000" />
                 </label>
               </div>
+              <label class="field">
+                <span>Correo para comprobante</span>
+                <input id="dl-receipt-email" type="email" placeholder="pagos@local.com" />
+              </label>
               <div class="card__actions">
                 <button class="btn btn--primary btn--sm" type="submit">Guardar datos del local</button>
                 <button id="btn-diego-cancel-local-form" class="btn btn--outline btn--sm" type="button">Cancelar</button>

@@ -181,6 +181,18 @@ async function authenticateAndSync(email, clave) {
       state.profile.email = cleanEmail;
     }
 
+    if (res.localProfile) {
+      const lp = res.localProfile;
+      state.profile.localPaymentInfo = {
+        manager: lp.manager || state.profile.localPaymentInfo?.manager || '',
+        bank: lp.bank || state.profile.localPaymentInfo?.bank || '0172 - Bancamiga',
+        rif: lp.rif || state.profile.localPaymentInfo?.rif || '',
+        pmPhone: lp.pm_phone || state.profile.localPaymentInfo?.pmPhone || '',
+        waPhone: lp.wa_phone || state.profile.localPaymentInfo?.waPhone || '',
+        receiptEmail: lp.email_comprobante || state.profile.localPaymentInfo?.receiptEmail || ''
+      };
+    }
+
     if (res.config) {
       state.profile.ticketPrices = {
         un_encuentro: Number(res.config.precio_un_encuentro || state.profile.ticketPrices.un_encuentro || 15),
@@ -1253,6 +1265,30 @@ function populateBanksDropdown(selectedBank) {
   }
 }
 
+function populateLocalBanksDropdown(selectedBank) {
+  const sel = document.getElementById('set-local-bank');
+  if (!sel) return;
+  sel.innerHTML = '';
+  let found = false;
+  for (const b of VENEZUELA_BANKS) {
+    const opt = document.createElement('option');
+    opt.value = b;
+    opt.textContent = b;
+    if (b === selectedBank) {
+      opt.selected = true;
+      found = true;
+    }
+    sel.appendChild(opt);
+  }
+  if (selectedBank && !found) {
+    const custom = document.createElement('option');
+    custom.value = selectedBank;
+    custom.textContent = selectedBank;
+    custom.selected = true;
+    sel.appendChild(custom);
+  }
+}
+
 function updateSedePreviewBox() {
   const regionId = document.getElementById('set-region-select').value || state.profile.regionId;
   const region = getRegionById(regionId);
@@ -1297,6 +1333,19 @@ function renderSettingsView() {
   document.getElementById('set-pm-id').value = pm.idNumber || '';
   document.getElementById('set-pm-phone').value = pm.phone || '';
   document.getElementById('set-pm-holder').value = pm.holder || '';
+
+  const lp = state.profile.localPaymentInfo || {};
+  populateLocalBanksDropdown(lp.bank || VENEZUELA_BANKS[0]);
+  const lm = document.getElementById('set-local-manager');
+  const lr = document.getElementById('set-local-rif');
+  const lpm = document.getElementById('set-local-pm-phone');
+  const lwa = document.getElementById('set-local-wa-phone');
+  const le = document.getElementById('set-local-email');
+  if (lm) lm.value = lp.manager || '';
+  if (lr) lr.value = lp.rif || '';
+  if (lpm) lpm.value = lp.pmPhone || '';
+  if (lwa) lwa.value = lp.waPhone || '';
+  if (le) le.value = lp.receiptEmail || '';
 
   const rif = state.profile.rifFile || {};
   const rifPill = document.getElementById('set-rif-pill');
@@ -1352,6 +1401,14 @@ document.getElementById('settings-form').addEventListener('submit', (e) => {
     phone: document.getElementById('set-pm-phone').value.trim(),
     holder: document.getElementById('set-pm-holder').value.trim()
   };
+  state.profile.localPaymentInfo = {
+    manager: (document.getElementById('set-local-manager')?.value || '').trim(),
+    bank: document.getElementById('set-local-bank')?.value || '',
+    rif: (document.getElementById('set-local-rif')?.value || '').trim(),
+    pmPhone: (document.getElementById('set-local-pm-phone')?.value || '').trim(),
+    waPhone: (document.getElementById('set-local-wa-phone')?.value || '').trim(),
+    receiptEmail: (document.getElementById('set-local-email')?.value || '').trim().toLowerCase()
+  };
   state.profile.registered = true;
   saveState(state);
   if (isCloudEnabled()) {
@@ -1361,13 +1418,15 @@ document.getElementById('settings-form').addEventListener('submit', (e) => {
       clave: auth?.clave || '',
       profile: {
         ...state.profile,
+        sedeName: getProfileSedeName(state.profile),
+        localPaymentInfo: state.profile.localPaymentInfo,
         rifName: state.profile.rifFile?.name || '',
         rifDataUrl: state.profile.rifFile?.dataUrl || ''
       }
     }).catch(() => {});
   }
   renderAll();
-  alert(`Cuenta, sede "${getProfileSedeName(state.profile)}" (${state.profile.city} - ${state.profile.zone}) y Pago Móvil guardados.`);
+  alert(`Cuenta, datos de pago del local "${state.profile.defaultVenue || 'Aliado'}", sede "${getProfileSedeName(state.profile)}" y Pago Móvil guardados.`);
 });
 
 document.getElementById('btn-reset-demo').addEventListener('click', () => {
@@ -2152,11 +2211,13 @@ function renderDiegoDashboard() {
     const bank = localProfile.bank || 'Sin banco registrado';
     const rif = localProfile.rif || 'Sin RIF/Cédula';
     const pmPhone = localProfile.pm_phone || 'Sin teléfono';
+    const receiptEmail = String(localProfile.email_comprobante || '').trim().toLowerCase();
     const waPhoneRaw = String(localProfile.wa_phone || localProfile.pm_phone || '').replace(/\D+/g, '');
     const waPhone = waPhoneRaw ? (waPhoneRaw.startsWith('58') ? waPhoneRaw : `58${waPhoneRaw.replace(/^0/, '')}`) : '';
-    const waMsg = encodeURIComponent(
-      `Hola ${localProfile.manager || venueName}, te adjunto el comprobante de pago de Reto Creativo Club por ${fmtBs(payBs)} (${fmtUsd(payUsd)} USD · Tasa BCV ${diegoBcvRate.toFixed(2)}) correspondiente al encuentro del ${formatDateES(enc.fecha)}.`
-    );
+    const receiptText = `Hola ${localProfile.manager || venueName}, te adjunto el comprobante de pago de Reto Creativo Club por ${fmtBs(payBs)} (${fmtUsd(payUsd)} USD · Tasa BCV ${diegoBcvRate.toFixed(2)}) correspondiente al encuentro del ${formatDateES(enc.fecha)}.`;
+    const waMsg = encodeURIComponent(receiptText);
+    const mailSub = encodeURIComponent(`Comprobante de pago Reto Creativo Club · ${formatDateES(enc.fecha)}`);
+    const mailBody = encodeURIComponent(receiptText);
 
     const card = document.createElement('div');
     card.className = `diego-local-card${isPaid ? ' paid' : ''}`;
@@ -2199,6 +2260,7 @@ function renderDiegoDashboard() {
         <div class="diego-kv"><span>Banco</span><b class="text">${escHtml(bank)}</b></div>
         <div class="diego-kv"><span>RIF / Cédula</span><b>${escHtml(rif)}</b></div>
         <div class="diego-kv"><span>Pago Móvil</span><b>${escHtml(pmPhone)}</b></div>
+        <div class="diego-kv"><span>Correo comprobante</span><b class="text">${escHtml(receiptEmail || 'Sin correo')}</b></div>
       </div>
 
       <div class="diego-actions">
@@ -2206,6 +2268,12 @@ function renderDiegoDashboard() {
         ${waPhone
           ? `<a class="btn btn--sm diego-btn-wa" target="_blank" rel="noopener" href="https://wa.me/${waPhone}?text=${waMsg}">💬 Comprobante</a>`
           : `<button type="button" class="btn btn--outline btn--sm" data-edit-local="${escHtml(enc.id)}">✎ Agregar WA</button>`}
+      </div>
+      <div class="diego-actions">
+        ${receiptEmail
+          ? `<a class="btn btn--outline btn--sm" href="mailto:${encodeURIComponent(receiptEmail)}?subject=${mailSub}&body=${mailBody}">✉️ Enviar correo</a>`
+          : `<button type="button" class="btn btn--outline btn--sm" disabled>Sin correo</button>`}
+        <button type="button" class="btn btn--outline btn--sm" data-edit-local="${escHtml(enc.id)}">✎ Editar local</button>
       </div>
 
       ${isPaid
@@ -2222,7 +2290,7 @@ function renderDiegoDashboard() {
     `;
 
     card.querySelector('[data-copy-local]')?.addEventListener('click', async () => {
-      const txt = `${venueName}\nBanco: ${bank}\nRIF/CI: ${rif}\nPago Móvil: ${pmPhone}\nMonto: ${fmtBs(payBs)} (${fmtUsd(payUsd)} USD · Tasa ${diegoBcvRate.toFixed(2)})`;
+      const txt = `${venueName}\nBanco: ${bank}\nRIF/CI: ${rif}\nPago Móvil: ${pmPhone}\nCorreo comprobante: ${receiptEmail || '—'}\nMonto: ${fmtBs(payBs)} (${fmtUsd(payUsd)} USD · Tasa ${diegoBcvRate.toFixed(2)})`;
       try {
         await navigator.clipboard.writeText(txt);
         alert('Datos de pago del local copiados.');
@@ -2231,20 +2299,24 @@ function renderDiegoDashboard() {
       }
     });
 
-    card.querySelector('[data-edit-local]')?.addEventListener('click', () => {
-      const form = document.getElementById('diego-local-form');
-      if (!form) return;
-      document.getElementById('dl-venue').value = venueName;
-      document.getElementById('dl-sede').value = localProfile.sede || '';
-      document.getElementById('dl-manager').value = localProfile.manager || enc.encargado || '';
-      document.getElementById('dl-email').value = localProfile.embajador_email || enc.embajador_email || '';
-      document.getElementById('dl-address').value = localProfile.address || enc.direccion || '';
-      document.getElementById('dl-bank').value = localProfile.bank || '';
-      document.getElementById('dl-rif').value = localProfile.rif || '';
-      document.getElementById('dl-pm-phone').value = localProfile.pm_phone || '';
-      document.getElementById('dl-wa-phone').value = localProfile.wa_phone || '';
-      form.classList.remove('hidden');
-      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    card.querySelectorAll('[data-edit-local]').forEach((editBtn) => {
+      editBtn.addEventListener('click', () => {
+        const form = document.getElementById('diego-local-form');
+        if (!form) return;
+        document.getElementById('dl-venue').value = venueName;
+        document.getElementById('dl-sede').value = localProfile.sede || '';
+        document.getElementById('dl-manager').value = localProfile.manager || enc.encargado || '';
+        document.getElementById('dl-email').value = localProfile.embajador_email || enc.embajador_email || '';
+        document.getElementById('dl-address').value = localProfile.address || enc.direccion || '';
+        document.getElementById('dl-bank').value = localProfile.bank || '';
+        document.getElementById('dl-rif').value = localProfile.rif || '';
+        document.getElementById('dl-pm-phone').value = localProfile.pm_phone || '';
+        document.getElementById('dl-wa-phone').value = localProfile.wa_phone || '';
+        const rEmailInp = document.getElementById('dl-receipt-email');
+        if (rEmailInp) rEmailInp.value = receiptEmail || '';
+        form.classList.remove('hidden');
+        form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
     });
 
     card.querySelector('[data-pay-form]')?.addEventListener('submit', async (ev) => {
@@ -2323,7 +2395,8 @@ document.getElementById('diego-local-form')?.addEventListener('submit', async (e
     bank: document.getElementById('dl-bank').value.trim(),
     rif: document.getElementById('dl-rif').value.trim(),
     pm_phone: document.getElementById('dl-pm-phone').value.trim(),
-    wa_phone: document.getElementById('dl-wa-phone').value.trim()
+    wa_phone: document.getElementById('dl-wa-phone').value.trim(),
+    email_comprobante: (document.getElementById('dl-receipt-email')?.value || '').trim().toLowerCase()
   };
   try {
     const r = await apiPost({ action: 'save_local_profile', pin: coordPin, local: localObj });

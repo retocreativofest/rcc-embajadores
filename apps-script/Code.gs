@@ -56,18 +56,25 @@ function setup() {
   return { ok: true, message: 'Hojas (incluyendo Ventas, Locales, Nomina y Pagos) y carpeta de Drive listas.' };
 }
 
+function ensureLocalesEmailCol_(sheet) {
+  if (sheet && sheet.getLastRow() >= 1 && sheet.getLastColumn() < 12) {
+    sheet.getRange(1, 12).setValue('email_comprobante');
+  }
+}
+
 function setupLocales(ssOpt) {
   const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
-  ensureSheet(ss, 'Locales', [
+  const sheet = ensureSheet(ss, 'Locales', [
     'id', 'venue', 'sede', 'embajador_email', 'manager', 'address',
-    'bank', 'rif', 'pm_phone', 'wa_phone', 'actualizado_en'
+    'bank', 'rif', 'pm_phone', 'wa_phone', 'actualizado_en', 'email_comprobante'
   ], [
     [
       'neo-cafe', 'Neo Café', 'Fucsia Creativa', 'mentemilenial@gmail.com',
       'Neo Café', 'C.C. San Ignacio, Chacao, Caracas',
-      '', '', '', '', new Date().toISOString()
+      '', '', '', '', new Date().toISOString(), ''
     ]
   ]);
+  ensureLocalesEmailCol_(sheet);
   return { ok: true, message: 'Pestaña Locales lista.' };
 }
 
@@ -390,7 +397,10 @@ function doGet(e) {
         consumo_local_pase_mensual_stefany: Number(cfg.consumo_local_pase_mensual_stefany || 2.5)
       };
       const locales = sheetToObjects(ss.getSheetByName('Locales'))
-        .filter((l) => String(l.venue || l.id || '').trim() !== '');
+        .filter((l) => String(l.venue || l.id || '').trim() !== '')
+        .map((l) => Object.assign({}, l, {
+          email_comprobante: String(l.email_comprobante || '').trim().toLowerCase()
+        }));
       const ambassadors = sheetToObjects(ss.getSheetByName('Embajadores'))
         .filter((x) => String(x.email || '').trim() !== '')
         .map((x) => ({
@@ -604,6 +614,26 @@ function doGet(e) {
         merged.push(r);
       });
 
+      setupLocales(ss);
+      const localRows = sheetToObjects(ss.getSheetByName('Locales'));
+      const ambVenue = String((profile && profile.local_nombre) || '').trim().toLowerCase();
+      const matchedLocal = localRows.find((l) =>
+        (email && String(l.embajador_email || '').trim().toLowerCase() === email)
+        || (ambVenue && String(l.venue || '').trim().toLowerCase() === ambVenue)
+      ) || null;
+      const localProfile = matchedLocal ? {
+        id: matchedLocal.id || '',
+        venue: matchedLocal.venue || '',
+        sede: matchedLocal.sede || '',
+        manager: matchedLocal.manager || '',
+        address: matchedLocal.address || '',
+        bank: matchedLocal.bank || '',
+        rif: matchedLocal.rif || '',
+        pm_phone: String(matchedLocal.pm_phone || '').trim(),
+        wa_phone: String(matchedLocal.wa_phone || '').trim(),
+        email_comprobante: String(matchedLocal.email_comprobante || '').trim().toLowerCase()
+      } : null;
+
       return jsonOut({
         ok: true,
         config: {
@@ -611,6 +641,7 @@ function doGet(e) {
           precio_pase_mensual: Number(cfg.precio_pase_mensual || 10)
         },
         profile,
+        localProfile,
         encounters: encuentros,
         registrations: merged
       });
@@ -989,6 +1020,45 @@ function doPost(e) {
       } else {
         sheet.appendRow(rowData);
       }
+
+      if (p.defaultVenue || p.localPaymentInfo) {
+        setupLocales(ss);
+        const localSheet = ss.getSheetByName('Locales');
+        const localRows = sheetToObjects(localSheet);
+        const normEmail = String(p.email || '').trim().toLowerCase();
+        const venueName = String(p.defaultVenue || '').trim() || 'Local aliado';
+        const existingLocal = localRows.find((r) =>
+          (normEmail && String(r.embajador_email || '').trim().toLowerCase() === normEmail)
+          || (venueName && String(r.venue || '').trim().toLowerCase() === venueName.toLowerCase())
+        );
+        const lp = p.localPaymentInfo || {};
+        const sedeVal = String(p.sedeName || '').trim()
+          || (existingLocal ? String(existingLocal.sede || '').trim() : '')
+          || String(p.regionId || 'fucsia');
+        const localId = existingLocal && existingLocal.id
+          ? String(existingLocal.id)
+          : venueName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const localValues = [
+          localId,
+          venueName,
+          sedeVal,
+          normEmail,
+          String(lp.manager || '').trim() || (existingLocal ? String(existingLocal.manager || '') : ''),
+          String(p.defaultAddress || '').trim() || (existingLocal ? String(existingLocal.address || '') : ''),
+          String(lp.bank || '').trim() || (existingLocal ? String(existingLocal.bank || '') : ''),
+          String(lp.rif || '').trim() || (existingLocal ? String(existingLocal.rif || '') : ''),
+          String(lp.pmPhone || '').trim() || (existingLocal ? String(existingLocal.pm_phone || '') : ''),
+          String(lp.waPhone || '').trim() || (existingLocal ? String(existingLocal.wa_phone || '') : ''),
+          new Date().toISOString(),
+          String(lp.receiptEmail || '').trim().toLowerCase() || (existingLocal ? String(existingLocal.email_comprobante || '').trim().toLowerCase() : '')
+        ];
+        if (existingLocal) {
+          localSheet.getRange(existingLocal._row, 1, 1, localValues.length).setValues([localValues]);
+        } else {
+          localSheet.appendRow(localValues);
+        }
+      }
+
       return jsonOut({ ok: true, rifUrl });
     }
 
@@ -1119,7 +1189,8 @@ function doPost(e) {
         String(lp.rif || '').trim(),
         String(lp.pm_phone || '').trim(),
         String(lp.wa_phone || '').trim(),
-        nowIso
+        nowIso,
+        String(lp.email_comprobante || '').trim().toLowerCase()
       ];
       if (existing) {
         localSheet.getRange(existing._row, 1, 1, values.length).setValues([values]);

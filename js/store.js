@@ -45,6 +45,14 @@ function createInitialState() {
         phone: '',
         holder: ''
       },
+      localPaymentInfo: {
+        manager: '',
+        bank: '0172 - Bancamiga',
+        rif: '',
+        pmPhone: '',
+        waPhone: '',
+        receiptEmail: ''
+      },
       rifFile: {
         name: '',
         dataUrl: '',
