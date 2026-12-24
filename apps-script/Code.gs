@@ -58,7 +58,8 @@ function setupVentas(ssOpt) {
     'venta_id', 'fecha_registro', 'reservado_hasta', 'estado_pago', 'tipo_ticket', 'encuentro_ids',
     'nombre', 'correo', 'whatsapp', 'edad_rango', 'tecnica', 'nivel_experiencia',
     'monto_usd', 'tasa_bcv', 'monto_bs', 'metodo_pago', 'referencia_4',
-    'consumo_local_real_usd', 'codigo_qr_asignado', 'notas', 'fecha_pago'
+    'consumo_local_real_usd', 'codigo_qr_asignado', 'notas', 'fecha_pago',
+    'telegram_user_id', 'telegram_vence', 'telegram_estado'
   ]);
   return { ok: true, message: 'Pestaña Ventas lista.' };
 }
@@ -252,7 +253,8 @@ function doGet(e) {
         codigo_qr: v.codigo_qr_asignado,
         guia_s1: verificado ? (cfg.guia_ene_s1 || '') : '',
         guia_s2: verificado ? (cfg.guia_ene_s2 || '') : '',
-        guia_s3: verificado ? (cfg.guia_ene_s3 || '') : ''
+        guia_s3: verificado ? (cfg.guia_ene_s3 || '') : '',
+        telegram_bot_user: PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_USERNAME') || ''
       });
     }
 
@@ -390,8 +392,12 @@ function doGet(e) {
 function doPost(e) {
   try {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    const action = payload.action;
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (payload && (payload.update_id !== undefined || payload.message || payload.my_chat_member)) {
+      handleTelegramWebhook_(ss, payload);
+      return jsonOut({ ok: true });
+    }
+    const action = payload.action;
 
     if (action === 'crear_prereserva') {
       const lock = LockService.getScriptLock();
@@ -893,4 +899,219 @@ function doPost(e) {
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
   }
+}
+
+// ============================================================================
+// AUTOMATIZACIÓN TELEGRAM (Pase mensual $30 · Link 1 solo uso + Baja a 30 días)
+// ============================================================================
+
+function ensureTelegramCols_(sheet) {
+  if (!sheet) return;
+  const cols = sheet.getLastColumn();
+  if (cols < 24) {
+    sheet.getRange(1, 22, 1, 3).setValues([['telegram_user_id', 'telegram_vence', 'telegram_estado']]);
+  }
+}
+
+function tgApi_(method, body) {
+  const token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
+  if (!token) throw new Error('Falta TELEGRAM_BOT_TOKEN en Propiedades del script.');
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(body || {}),
+    muteHttpExceptions: true
+  });
+  try { return JSON.parse(res.getContentText() || '{}'); } catch (e) { return { ok: false }; }
+}
+
+function getTelegramChatIdForClub_(clubName) {
+  const props = PropertiesService.getScriptProperties();
+  const s = String(clubName || '').toLowerCase();
+  if (s.indexOf('naranja') !== -1 && props.getProperty('TELEGRAM_CHAT_ID_NARANJA')) return props.getProperty('TELEGRAM_CHAT_ID_NARANJA');
+  if (s.indexOf('amarilla') !== -1 && props.getProperty('TELEGRAM_CHAT_ID_AMARILLA')) return props.getProperty('TELEGRAM_CHAT_ID_AMARILLA');
+  if (s.indexOf('verde') !== -1 && props.getProperty('TELEGRAM_CHAT_ID_VERDE')) return props.getProperty('TELEGRAM_CHAT_ID_VERDE');
+  if (s.indexOf('azul') !== -1 && props.getProperty('TELEGRAM_CHAT_ID_AZUL')) return props.getProperty('TELEGRAM_CHAT_ID_AZUL');
+  if (s.indexOf('morada') !== -1 && props.getProperty('TELEGRAM_CHAT_ID_MORADA')) return props.getProperty('TELEGRAM_CHAT_ID_MORADA');
+  return props.getProperty('TELEGRAM_CHAT_ID_FUCSIA') || '';
+}
+
+function handleTelegramWebhook_(ss, update) {
+  const msg = update.message;
+  if (!msg || !msg.chat || !msg.from) return;
+  const chatId = msg.chat.id;
+  const chatType = msg.chat.type;
+  const text = String(msg.text || '').trim();
+
+  if (text.indexOf('/chatid') === 0) {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'CHAT_ID de este grupo: ' + chatId
+    });
+    return;
+  }
+
+  if (chatType !== 'private') return;
+
+  let code = '';
+  const startMatch = text.match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]+)/);
+  const rawMatch = text.match(/^(RCC-[A-Z0-9]{4,10})$/i);
+  if (startMatch) code = String(startMatch[1]).trim().toUpperCase();
+  else if (rawMatch) code = String(rawMatch[1]).trim().toUpperCase();
+
+  if (!code) {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'Hola! Para recibir tu enlace personal al grupo de tu sede, envíame tu código de Pase mensual (ejemplo: RCC-AB12C) o entra desde el botón en retocreativofest.com/club/'
+    });
+    return;
+  }
+
+  const sheet = ss.getSheetByName('Ventas');
+  if (!sheet) return;
+  ensureTelegramCols_(sheet);
+  const rows = sheetToObjects(sheet);
+  const venta = rows.find((v) => String(v.codigo_qr_asignado || '').trim().toUpperCase() === code);
+
+  if (!venta) {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'No encontramos una inscripción con el código ' + code + '. Verifica que esté bien escrito.'
+    });
+    return;
+  }
+
+  if (String(venta.estado_pago || '').toLowerCase() !== 'verificado') {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'Tu pago (' + code + ') aún está en verificación. Intenta nuevamente apenas aparezca como Pago verificado en la web.'
+    });
+    return;
+  }
+
+  if (String(venta.tipo_ticket || '').toLowerCase() !== 'pase_mensual') {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'El chat privado de Telegram es un beneficio exclusivo del Pase mensual ($30). Tu ticket actual es de un encuentro.'
+    });
+    return;
+  }
+
+  const groupId = getTelegramChatIdForClub_(venta.sede || 'fucsia');
+  if (!groupId) {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'El grupo de tu sede aún está terminando de configurarse. Escríbenos por el canal oficial para darte acceso.'
+    });
+    return;
+  }
+
+  const now = Date.now();
+  let venceIso = String(venta.telegram_vence || '').trim();
+  if (!venceIso || isNaN(Date.parse(venceIso))) {
+    venceIso = new Date(now + 30 * 24 * 3600 * 1000).toISOString();
+  }
+  if (now > Date.parse(venceIso)) {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'Tu acceso de 30 días del código ' + code + ' ya venció. Renueva tu Pase mensual en retocreativofest.com/club/ para volver a entrar.'
+    });
+    return;
+  }
+
+  const existingTgId = String(venta.telegram_user_id || '').trim();
+  if (existingTgId && existingTgId !== String(msg.from.id)) {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'Este código (' + code + ') ya está vinculado a otra cuenta de Telegram. Si cambiaste de cuenta, escríbele a Coordinación.'
+    });
+    return;
+  }
+
+  const inv = tgApi_('createChatInviteLink', {
+    chat_id: groupId,
+    name: code + ' · ' + String(venta.nombre || '').slice(0, 20),
+    member_limit: 1,
+    expire_date: Math.floor(now / 1000) + 3600
+  });
+
+  if (!inv || !inv.ok || !inv.result || !inv.result.invite_link) {
+    tgApi_('sendMessage', {
+      chat_id: chatId,
+      text: 'No pude generar tu enlace en este momento. Verifica que el bot sea Administrador con permiso "Invitar usuarios mediante enlace".'
+    });
+    return;
+  }
+
+  sheet.getRange(venta._row, 22, 1, 3).setValues([[String(msg.from.id), venceIso, 'activo']]);
+  const venceFecha = venceIso.slice(0, 10).split('-').reverse().join('/');
+  tgApi_('sendMessage', {
+    chat_id: chatId,
+    text: 'Aquí tienes tu enlace personal (1 solo uso, vence en 1 hora) para entrar al grupo privado de tu sede:\n\n' +
+      inv.result.invite_link +
+      '\n\nTu acceso al chat estará activo hasta el ' + venceFecha + ' (no compartas este enlace).'
+  });
+}
+
+function limpiarVencidosTelegram() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Ventas');
+  if (!sheet) return;
+  ensureTelegramCols_(sheet);
+  const rows = sheetToObjects(sheet);
+  const now = Date.now();
+
+  rows.forEach((v) => {
+    const estado = String(v.telegram_estado || '').trim().toLowerCase();
+    const tgUserId = String(v.telegram_user_id || '').trim();
+    const venceMs = Date.parse(String(v.telegram_vence || '').trim());
+    if (estado !== 'activo' || !tgUserId || isNaN(venceMs) || now <= venceMs) return;
+
+    const email = String(v.correo || '').trim().toLowerCase();
+    const renewed = rows.some((o) => {
+      if (o._row === v._row) return false;
+      if (String(o.estado_pago || '').toLowerCase() !== 'verificado') return false;
+      if (String(o.tipo_ticket || '').toLowerCase() !== 'pase_mensual') return false;
+      const samePerson = String(o.telegram_user_id || '').trim() === tgUserId ||
+        (email && String(o.correo || '').trim().toLowerCase() === email);
+      if (!samePerson) return false;
+      const oVence = Date.parse(String(o.telegram_vence || '').trim());
+      return (!isNaN(oVence) && oVence > now) || String(o.telegram_estado || '').trim() === '';
+    });
+
+    if (renewed) {
+      sheet.getRange(v._row, 24).setValue('renovado');
+      return;
+    }
+
+    const groupId = getTelegramChatIdForClub_(v.sede || 'fucsia');
+    if (!groupId) return;
+    tgApi_('banChatMember', { chat_id: groupId, user_id: Number(tgUserId) });
+    tgApi_('unbanChatMember', { chat_id: groupId, user_id: Number(tgUserId), only_if_banned: true });
+    tgApi_('sendMessage', {
+      chat_id: Number(tgUserId),
+      text: 'Tu Pase mensual del Reto Creativo Club llegó al cierre de sus 30 días, por lo que tu acceso al grupo privado se pausó. Cuando renueves en retocreativofest.com/club/ podrás volver a entrar de inmediato.'
+    });
+    sheet.getRange(v._row, 24).setValue('retirado');
+  });
+}
+
+function activarBotTelegram() {
+  const props = PropertiesService.getScriptProperties();
+  const token = props.getProperty('TELEGRAM_BOT_TOKEN');
+  if (!token) throw new Error('Primero agrega TELEGRAM_BOT_TOKEN en Configuración del proyecto > Propiedades del script.');
+  const me = tgApi_('getMe', {});
+  if (!me || !me.ok || !me.result) throw new Error('Token inválido: ' + JSON.stringify(me));
+  props.setProperty('TELEGRAM_BOT_USERNAME', me.result.username || '');
+
+  const webUrl = props.getProperty('APPS_SCRIPT_EXEC_URL') || ScriptApp.getService().getUrl();
+  if (!webUrl) throw new Error('Agrega APPS_SCRIPT_EXEC_URL en Propiedades del script.');
+  const wh = tgApi_('setWebhook', { url: webUrl });
+  if (!wh || !wh.ok) throw new Error('Error configurando webhook: ' + JSON.stringify(wh));
+
+  const exists = ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'limpiarVencidosTelegram');
+  if (!exists) {
+    ScriptApp.newTrigger('limpiarVencidosTelegram').timeBased().everyDays(1).atHour(9).create();
+  }
+  return { ok: true, bot: '@' + me.result.username, webhook: webUrl, triggerDiario: true };
 }
