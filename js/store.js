@@ -7,8 +7,24 @@ export const MIN_PARTICIPANTS = 8;
 
 export const LOCAL_CONSUMPTION = {
   un_encuentro: 5,
-  pase_mensual: 2
+  pase_mensual: 2,
+  pase_mensual_stefany: 2.5
 };
+
+export function isStefanyAmbassador(profile) {
+  const email = String(profile?.email || '').trim().toLowerCase();
+  const name = String(profile?.name || '').trim().toLowerCase();
+  const venue = String(profile?.defaultVenue || '').trim().toLowerCase();
+  return /stefany|mentemilenial|retocreativofest|retocreativoclub/.test(email)
+    || /stefany|mente\s*milenial/.test(name)
+    || /neo\s*caf/.test(venue);
+}
+
+export function getMonthlyLocalRate(profile) {
+  return isStefanyAmbassador(profile)
+    ? LOCAL_CONSUMPTION.pase_mensual_stefany
+    : LOCAL_CONSUMPTION.pase_mensual;
+}
 
 function createInitialState() {
   return {
@@ -171,8 +187,9 @@ export function calculateEncounterFinance(state, encounterId) {
   const singleScanned = scannedRegs.filter((r) => r.ticketType === 'un_encuentro').length;
   const monthlyScanned = scannedRegs.filter((r) => r.ticketType === 'pase_mensual').length;
 
+  const monthlyLocalRate = getMonthlyLocalRate(state.profile);
   const singleLocalTotal = singleScanned * LOCAL_CONSUMPTION.un_encuentro;
-  const monthlyLocalTotal = monthlyScanned * LOCAL_CONSUMPTION.pase_mensual;
+  const monthlyLocalTotal = monthlyScanned * monthlyLocalRate;
   const localPayTotal = singleLocalTotal + monthlyLocalTotal;
 
   const singleGross = singleScanned * Number(state.profile.ticketPrices.un_encuentro || 0);
@@ -190,6 +207,7 @@ export function calculateEncounterFinance(state, encounterId) {
     monthlyScanned,
     singleLocalTotal,
     monthlyLocalTotal,
+    monthlyLocalRate,
     localPayTotal,
     grossTotal,
     netAfterLocal,

@@ -56,7 +56,36 @@
         </label>
         <button id="auth-submit" class="btn btn--primary" type="submit">Ingresar</button>
         <button id="btn-toggle-first-access" class="btn btn--outline btn--sm" type="button">¿Primera vez? Crea tu clave y activa tu cuenta</button>
+        <button id="btn-toggle-forgot" class="btn btn--ghost btn--sm" type="button" style="text-decoration:underline">¿Olvidaste tu clave? Recupérala por correo</button>
         <div id="auth-error" class="muted-text" style="color:var(--danger,#DC2626);font-weight:700" role="alert"></div>
+      </form>
+      <form id="forgot-form" class="form-stack hidden" style="margin-top:4px">
+        <p class="muted-text" style="font-size:13.5px;margin-bottom:4px">Te enviaremos un código de 6 dígitos a tu correo registrado para crear una nueva clave.</p>
+        <label class="field">
+          <span>Correo electrónico registrado</span>
+          <input id="forgot-email" type="email" autocomplete="email" placeholder="tu@correo.com" required />
+        </label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btn-send-reset-code" class="btn btn--primary btn--sm" type="button" style="flex:1">Enviar código al correo</button>
+          <button id="btn-have-reset-code" class="btn btn--outline btn--sm" type="button">Ya tengo el código</button>
+        </div>
+        <div id="forgot-step2" class="form-stack hidden">
+          <label class="field">
+            <span>Código de 6 dígitos</span>
+            <input id="forgot-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" />
+          </label>
+          <label class="field">
+            <span>Nueva clave (mín. 6 caracteres)</span>
+            <input id="forgot-clave" type="password" autocomplete="new-password" placeholder="Nueva clave" />
+          </label>
+          <label class="field">
+            <span>Repite tu nueva clave</span>
+            <input id="forgot-clave-confirm" type="password" autocomplete="new-password" placeholder="Confirma tu nueva clave" />
+          </label>
+          <button id="btn-confirm-reset" class="btn btn--primary" type="submit">Guardar nueva clave e ingresar</button>
+        </div>
+        <button id="btn-forgot-back" class="btn btn--ghost btn--sm" type="button">← Volver a iniciar sesión</button>
+        <div id="forgot-status" class="muted-text" style="font-weight:700" role="status"></div>
       </form>
       <p class="muted-text" style="margin-top:16px;font-size:13px">
         ¿Buscas inscribirte como participante? <a href="https://retocreativofest.com/club/"><strong>Ir al Club →</strong></a>

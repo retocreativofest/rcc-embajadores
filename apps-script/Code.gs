@@ -19,7 +19,10 @@ function setup() {
   ensureSheet(ss, 'Configuracion', ['clave', 'valor'], [
     ['precio_un_encuentro', 15],
     ['precio_pase_mensual', 10],
-    ['consumo_local_real', 2.5],
+    ['consumo_local_real', 2],
+    ['consumo_local_un_encuentro', 5],
+    ['consumo_local_pase_mensual', 2],
+    ['consumo_local_pase_mensual_stefany', 2.5],
     ['pin_coordinacion', DEFAULT_COORD_PIN],
     ['clave_embajadores', ''],
     ['correo_notificacion', ''],
@@ -114,6 +117,14 @@ function getConfigMap(ss) {
   const map = {};
   rows.forEach((r) => { map[r.clave] = r.valor; });
   return map;
+}
+
+function isStefanyClub_(email, sede) {
+  const em = String(email || '').trim().toLowerCase();
+  const sd = String(sede || '').trim().toLowerCase();
+  if (!em && !sd) return true; // Sede fundadora actual en /club/
+  return /stefany|mentemilenial|retocreativofest|retocreativoclub/.test(em)
+    || /fucsia\s*creativa|neo\s*caf/.test(sd);
 }
 
 function verifyAmbassadorAuth_(ss, email, clave) {
@@ -225,7 +236,9 @@ function doGet(e) {
       const v = matches[matches.length - 1];
       const verificado = String(v.estado_pago || '').toLowerCase() === 'verificado';
       const cfg = getConfigMap(ss);
-      const consumible = v.tipo_ticket === 'pase_mensual' ? '$2.50 USD' : '$5 USD';
+      const consumible = v.tipo_ticket === 'pase_mensual'
+        ? (Number(v.consumo_local_real_usd || 0) >= 7 ? '$2.50 USD' : '$2 USD')
+        : '$5 USD';
       return jsonOut({
         ok: true,
         ventaId: v.venta_id,
@@ -400,7 +413,9 @@ function doPost(e) {
         const tipo = r.tipoTicket === 'pase_mensual' ? 'pase_mensual' : 'un_encuentro';
         const baseUsd = tipo === 'pase_mensual' ? 30 : 15;
         const montoUsd = Number(r.montoUsd || baseUsd);
-        const consumoReal = tipo === 'pase_mensual' ? (2.5 * ids.length) : 2.5;
+        const isStefany = isStefanyClub_(r.embajadorEmail, r.sede);
+        const consumoMensualPorSesion = isStefany ? 2.5 : 2;
+        const consumoReal = tipo === 'pase_mensual' ? (consumoMensualPorSesion * ids.length) : 5;
         const tasa = Number(r.tasaBcv || 0);
         const montoBs = tasa ? Number((baseUsd * tasa).toFixed(2)) : '';
         const ventaId = 'V-' + Date.now().toString(36).toUpperCase();
@@ -475,7 +490,7 @@ function doPost(e) {
           ventaId,
           code,
           reservadoHasta: hasta24h.toISOString(),
-          consumible: tipo === 'pase_mensual' ? '$2.50 USD' : '$5 USD'
+          consumible: tipo === 'pase_mensual' ? (isStefany ? '$2.50 USD' : '$2 USD') : '$5 USD'
         });
       } finally {
         lock.releaseLock();
@@ -595,6 +610,102 @@ function doPost(e) {
       }
       sheet.getRange(row._row, 20).setValue(clave);
       sheet.getRange(row._row, 19).setValue(new Date().toISOString());
+      return jsonOut({ ok: true });
+    }
+
+    if (action === 'request_password_reset') {
+      const normEmail = String(payload.email || '').trim().toLowerCase();
+      if (!normEmail || normEmail.indexOf('@') === -1) {
+        return jsonOut({ ok: false, error: 'Ingresa un correo electrónico válido.' });
+      }
+      const sheet = ss.getSheetByName('Embajadores');
+      const rows = sheetToObjects(sheet);
+      const row = rows.find((r) => String(r.email || '').trim().toLowerCase() === normEmail);
+      if (!row) {
+        return jsonOut({ ok: false, error: 'Este correo no está autorizado como embajador. Solicita tu acceso a Coordinación.' });
+      }
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const exp = Date.now() + 15 * 60 * 1000;
+      PropertiesService.getScriptProperties().setProperty(
+        'rcc_reset_' + normEmail,
+        JSON.stringify({ code: code, exp: exp })
+      );
+      try {
+        MailApp.sendEmail({
+          to: normEmail,
+          subject: '[Reto Creativo Club] Código para recuperar tu clave',
+          body: [
+            'Hola' + (row.nombre ? ' ' + row.nombre : '') + ',',
+            '',
+            'Recibimos una solicitud para restablecer tu clave de la App de Embajadores del Reto Creativo Club.',
+            '',
+            'Tu código de verificación es: ' + code,
+            '',
+            'Este código vence en 15 minutos y es de un solo uso.',
+            'Si no hiciste esta solicitud, puedes ignorar este correo.',
+            '',
+            '— Equipo Reto Creativo Club'
+          ].join('\n')
+        });
+      } catch (mailErr) {
+        return jsonOut({ ok: false, error: 'No se pudo enviar el correo en este momento. Pide a Coordinación que reinicie tu clave.' });
+      }
+      return jsonOut({ ok: true, message: 'Te enviamos un código de 6 dígitos a tu correo (válido por 15 minutos).' });
+    }
+
+    if (action === 'confirm_password_reset') {
+      const normEmail = String(payload.email || '').trim().toLowerCase();
+      const code = String(payload.code || '').trim();
+      const clave = String(payload.clave || '').trim();
+      if (!normEmail || !code || clave.length < 6) {
+        return jsonOut({ ok: false, error: 'Ingresa tu correo, el código de 6 dígitos y una nueva clave de al menos 6 caracteres.' });
+      }
+      const propKey = 'rcc_reset_' + normEmail;
+      const props = PropertiesService.getScriptProperties();
+      const raw = props.getProperty(propKey);
+      if (!raw) {
+        return jsonOut({ ok: false, error: 'No hay un código activo para este correo. Solicita uno nuevo.' });
+      }
+      let saved;
+      try { saved = JSON.parse(raw); } catch (e) { saved = null; }
+      if (!saved || Date.now() > Number(saved.exp || 0)) {
+        props.deleteProperty(propKey);
+        return jsonOut({ ok: false, error: 'El código venció. Solicita uno nuevo.' });
+      }
+      if (String(saved.code) !== code) {
+        return jsonOut({ ok: false, error: 'El código no es correcto. Revísalo en tu correo.' });
+      }
+      const sheet = ss.getSheetByName('Embajadores');
+      if (sheet.getLastRow() >= 1 && sheet.getLastColumn() < 20) {
+        sheet.getRange(1, 20).setValue('clave_acceso');
+      }
+      const rows = sheetToObjects(sheet);
+      const row = rows.find((r) => String(r.email || '').trim().toLowerCase() === normEmail);
+      if (!row) {
+        return jsonOut({ ok: false, error: 'No se encontró tu cuenta de embajador.' });
+      }
+      sheet.getRange(row._row, 20).setValue(clave);
+      sheet.getRange(row._row, 19).setValue(new Date().toISOString());
+      props.deleteProperty(propKey);
+      return jsonOut({ ok: true });
+    }
+
+    if (action === 'reset_ambassador_password') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
+      const normEmail = String(payload.email || '').trim().toLowerCase();
+      if (!normEmail) return jsonOut({ ok: false, error: 'Falta el correo del embajador.' });
+      const sheet = ss.getSheetByName('Embajadores');
+      if (sheet.getLastRow() >= 1 && sheet.getLastColumn() < 20) {
+        sheet.getRange(1, 20).setValue('clave_acceso');
+      }
+      const rows = sheetToObjects(sheet);
+      const row = rows.find((r) => String(r.email || '').trim().toLowerCase() === normEmail);
+      if (!row) return jsonOut({ ok: false, error: 'No se encontró ese embajador.' });
+      sheet.getRange(row._row, 20).setValue('');
+      sheet.getRange(row._row, 19).setValue(new Date().toISOString());
+      PropertiesService.getScriptProperties().deleteProperty('rcc_reset_' + normEmail);
       return jsonOut({ ok: true });
     }
 

@@ -17,6 +17,7 @@ import {
   COORDINATION_PIN,
   MIN_PARTICIPANTS,
   getCommissionRate,
+  getMonthlyLocalRate,
   getProfileSedeName,
   isEncounterUnlocked,
   calculateEncounterFinance,
@@ -298,6 +299,96 @@ document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
   }
 
   await authenticateAndSync(email, clave);
+});
+
+const authFormEl = document.getElementById('auth-form');
+const forgotFormEl = document.getElementById('forgot-form');
+const forgotStep2El = document.getElementById('forgot-step2');
+const forgotStatusEl = document.getElementById('forgot-status');
+
+function showForgotMode(enabled) {
+  authFormEl?.classList.toggle('hidden', enabled);
+  forgotFormEl?.classList.toggle('hidden', !enabled);
+  if (forgotStatusEl) { forgotStatusEl.textContent = ''; forgotStatusEl.style.color = ''; }
+  if (enabled) {
+    const authEmail = (document.getElementById('auth-email')?.value || '').trim();
+    const forgotEmail = document.getElementById('forgot-email');
+    if (forgotEmail && authEmail && !forgotEmail.value) forgotEmail.value = authEmail;
+    forgotStep2El?.classList.add('hidden');
+  }
+}
+
+document.getElementById('btn-toggle-forgot')?.addEventListener('click', () => showForgotMode(true));
+document.getElementById('btn-forgot-back')?.addEventListener('click', () => showForgotMode(false));
+document.getElementById('btn-have-reset-code')?.addEventListener('click', () => {
+  forgotStep2El?.classList.remove('hidden');
+  document.getElementById('forgot-code')?.focus();
+});
+
+document.getElementById('btn-send-reset-code')?.addEventListener('click', async () => {
+  const email = (document.getElementById('forgot-email')?.value || '').trim().toLowerCase();
+  const btn = document.getElementById('btn-send-reset-code');
+  if (!email || !email.includes('@')) {
+    if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = 'Escribe tu correo electrónico registrado.'; }
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+  if (forgotStatusEl) { forgotStatusEl.style.color = ''; forgotStatusEl.textContent = 'Enviando código de verificación...'; }
+  try {
+    const res = await apiPost({ action: 'request_password_reset', email });
+    if (res && res.ok) {
+      if (forgotStatusEl) { forgotStatusEl.style.color = '#15803D'; forgotStatusEl.textContent = res.message || 'Te enviamos un código de 6 dígitos a tu correo.'; }
+      forgotStep2El?.classList.remove('hidden');
+      document.getElementById('forgot-code')?.focus();
+    } else {
+      if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = (res && res.error) || 'No se pudo enviar el código.'; }
+    }
+  } catch {
+    if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = 'Error de conexión al enviar el código.'; }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Enviar código al correo'; }
+  }
+});
+
+forgotFormEl?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = (document.getElementById('forgot-email')?.value || '').trim().toLowerCase();
+  const code = (document.getElementById('forgot-code')?.value || '').trim();
+  const clave = (document.getElementById('forgot-clave')?.value || '').trim();
+  const confirmVal = (document.getElementById('forgot-clave-confirm')?.value || '').trim();
+  const btn = document.getElementById('btn-confirm-reset');
+
+  if (!email || !code) {
+    if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = 'Ingresa tu correo y el código de 6 dígitos.'; }
+    return;
+  }
+  if (clave.length < 6) {
+    if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = 'Tu nueva clave debe tener al menos 6 caracteres.'; }
+    return;
+  }
+  if (clave !== confirmVal) {
+    if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = 'Las claves no coinciden.'; }
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+  if (forgotStatusEl) { forgotStatusEl.style.color = ''; forgotStatusEl.textContent = 'Actualizando tu clave...'; }
+  try {
+    const res = await apiPost({ action: 'confirm_password_reset', email, code, clave });
+    if (!res || !res.ok) {
+      if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = (res && res.error) || 'No se pudo cambiar la clave.'; }
+      return;
+    }
+    showForgotMode(false);
+    const emailInp = document.getElementById('auth-email');
+    const claveInp = document.getElementById('auth-clave');
+    if (emailInp) emailInp.value = email;
+    if (claveInp) claveInp.value = clave;
+    await authenticateAndSync(email, clave);
+  } catch {
+    if (forgotStatusEl) { forgotStatusEl.style.color = 'var(--danger,#DC2626)'; forgotStatusEl.textContent = 'Error de conexión al guardar la nueva clave.'; }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Guardar nueva clave e ingresar'; }
+  }
 });
 
 document.getElementById('btn-logout')?.addEventListener('click', () => {
@@ -737,10 +828,11 @@ function renderLinkAndRegistrations() {
     return;
   }
 
+  const monthlyRateLbl = `$${getMonthlyLocalRate(state.profile) === 2.5 ? '2.50' : '2'} local`;
   for (const reg of regs) {
     const item = document.createElement('div');
     item.className = 'list-item';
-    const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : 'Pase mensual ($2 local)';
+    const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : `Pase mensual (${monthlyRateLbl})`;
     item.innerHTML = `
       <div>
         <div class="list-item__title">${reg.name}</div>
@@ -892,7 +984,8 @@ async function handleQrValidation(rawCode) {
   }
 
   const fin = calculateEncounterFinance(state, enc.id);
-  const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : 'Pase mensual ($2 local)';
+  const monthlyRateLbl = `$${fin.monthlyLocalRate === 2.5 ? '2.50' : '2'} local`;
+  const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : `Pase mensual (${monthlyRateLbl})`;
   showScanResult(
     `Asistencia confirmada: ${reg.name} (${ticketLabel}). Acumulado del encuentro: $${fin.ambassadorUsd.toFixed(2)} USD (se libera al enviar ambos reportes).`,
     true
@@ -1047,7 +1140,7 @@ document.getElementById('btn-send-coord-email').addEventListener('click', () => 
     ``,
     `ASISTENCIA (SOLO QR ESCANEADOS):`,
     `- Un encuentro ($5 local): ${fin.singleScanned} -> $${fin.singleLocalTotal.toFixed(2)}`,
-    `- Pase mensual ($2 local): ${fin.monthlyScanned} -> $${fin.monthlyLocalTotal.toFixed(2)}`,
+    `- Pase mensual ($${fin.monthlyLocalRate === 2.5 ? '2.50' : '2'} local): ${fin.monthlyScanned} -> $${fin.monthlyLocalTotal.toFixed(2)}`,
     `- Total QR escaneados: ${fin.totalScanned}`,
     `- Pago del Club al local: $${fin.localPayTotal.toFixed(2)}`,
     `- Pago Embajador (${Math.round(fin.rate * 100)}% neto): $${fin.ambassadorUsd.toFixed(2)} USD`,
@@ -1359,7 +1452,27 @@ async function loadAuthorizedAmbassadors() {
           <span class="status-pill ${a.tiene_clave ? 'status-pill--active' : 'status-pill--warn'}">${a.tiene_clave ? 'Clave activa' : 'Sin clave'}</span>
         </div>
         <div class="venta-item__meta">${escHtml(a.email)} · Región ${escHtml(a.region_id || 'fucsia')}${a.es_regional_40 ? ' · Regional 40%' : ''}</div>
+        ${a.tiene_clave ? `<div class="venta-item__actions"><button type="button" class="btn btn--outline btn--sm" data-reset-pass="${escHtml(a.email)}">Reset clave</button></div>` : ''}
       `;
+      row.querySelector('[data-reset-pass]')?.addEventListener('click', async (ev) => {
+        const email = ev.currentTarget.getAttribute('data-reset-pass');
+        if (!confirm(`¿Limpiar la clave de ${email} para que cree una nueva desde "¿Primera vez?"?`)) return;
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          const r = await apiPost({ action: 'reset_ambassador_password', pin: coordPin, email });
+          if (r && r.ok) {
+            await loadAuthorizedAmbassadors();
+            alert('Clave reiniciada. El embajador ya puede crear una nueva desde "¿Primera vez?".');
+          } else {
+            alert(r?.error || 'No se pudo reiniciar la clave.');
+            btn.disabled = false;
+          }
+        } catch {
+          alert('Error de conexión.');
+          btn.disabled = false;
+        }
+      });
       listEl.appendChild(row);
     }
   } catch {

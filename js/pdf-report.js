@@ -98,7 +98,7 @@ export function buildLocalReportHtml(state, encounter) {
                   <strong>Pase mensual</strong><br />
                   <small>Cada encuentro del pase de 3</small>
                 </td>
-                <td><strong>2 $</strong></td>
+                <td><strong>${String(fin.monthlyLocalRate ?? 2).replace('.', ',')} $</strong></td>
                 <td><span class="pdf-cell-box">${fin.monthlyScanned}</span></td>
                 <td><span class="pdf-cell-box">${formatMoneyComma(fin.monthlyLocalTotal)}</span></td>
               </tr>
