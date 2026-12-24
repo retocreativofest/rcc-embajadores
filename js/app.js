@@ -1611,10 +1611,50 @@ async function loadPendingVentas() {
 
 document.getElementById('btn-refresh-ventas')?.addEventListener('click', loadPendingVentas);
 
-// ===== Diego Admin · Pagos a Locales =====
+// ===== Diego Admin · Tesorería (Locales, Embajadores y Nómina) =====
+let diegoSubtab = 'locales';
 let diegoFilter = 'pending';
-let diegoData = { locales: [], encounters: [], inscriptions: [], ventas: [] };
+let diegoAmbFilter = 'pending';
+let diegoNomFilter = 'pending';
+let diegoAmbMonth = '';
+let diegoNomMonth = '';
+let diegoData = {
+  config: {
+    precio_un_encuentro: 15,
+    precio_pase_mensual: 10,
+    consumo_local_un_encuentro: 5,
+    consumo_local_pase_mensual: 2,
+    consumo_local_pase_mensual_stefany: 2.5
+  },
+  locales: [],
+  ambassadors: [],
+  encounters: [],
+  inscriptions: [],
+  ventas: [],
+  ambassador_payments: [],
+  nomina: [],
+  nomina_payments: []
+};
 let diegoBcvRate = Number(localStorage.getItem('rcc_diego_bcv_rate') || 60);
+
+function switchDiegoSubtab(subtab) {
+  diegoSubtab = subtab || 'locales';
+  document.querySelectorAll('[data-diego-subtab]').forEach((btn) => {
+    const active = btn.getAttribute('data-diego-subtab') === diegoSubtab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  document.getElementById('diego-panel-locales')?.classList.toggle('hidden', diegoSubtab !== 'locales');
+  document.getElementById('diego-panel-embajadores')?.classList.toggle('hidden', diegoSubtab !== 'embajadores');
+  document.getElementById('diego-panel-nomina')?.classList.toggle('hidden', diegoSubtab !== 'nomina');
+  renderDiegoActiveView();
+}
+
+function renderDiegoActiveView() {
+  if (diegoSubtab === 'embajadores') renderDiegoAmbassadors();
+  else if (diegoSubtab === 'nomina') renderDiegoNomina();
+  else renderDiegoDashboard();
+}
 
 function switchCoordTab(tabName) {
   const isDiego = tabName === 'diego';
@@ -1635,6 +1675,10 @@ function switchCoordTab(tabName) {
 document.getElementById('coord-tab-btn-general')?.addEventListener('click', () => switchCoordTab('general'));
 document.getElementById('coord-tab-btn-diego')?.addEventListener('click', () => switchCoordTab('diego'));
 
+document.querySelectorAll('[data-diego-subtab]').forEach((btn) => {
+  btn.addEventListener('click', () => switchDiegoSubtab(btn.getAttribute('data-diego-subtab')));
+});
+
 document.querySelectorAll('[data-diego-filter]').forEach((btn) => {
   btn.addEventListener('click', () => {
     diegoFilter = btn.getAttribute('data-diego-filter') || 'pending';
@@ -1645,16 +1689,49 @@ document.querySelectorAll('[data-diego-filter]').forEach((btn) => {
   });
 });
 
+document.querySelectorAll('[data-diego-amb-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    diegoAmbFilter = btn.getAttribute('data-diego-amb-filter') || 'pending';
+    document.querySelectorAll('[data-diego-amb-filter]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    renderDiegoAmbassadors();
+  });
+});
+
+document.querySelectorAll('[data-diego-nom-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    diegoNomFilter = btn.getAttribute('data-diego-nom-filter') || 'pending';
+    document.querySelectorAll('[data-diego-nom-filter]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    renderDiegoNomina();
+  });
+});
+
+document.getElementById('diego-amb-month')?.addEventListener('change', (e) => {
+  diegoAmbMonth = e.target.value;
+  renderDiegoAmbassadors();
+});
+document.getElementById('diego-nom-month')?.addEventListener('change', (e) => {
+  diegoNomMonth = e.target.value;
+  renderDiegoNomina();
+});
+
 document.getElementById('diego-bcv-rate')?.addEventListener('input', (e) => {
   const val = Number(e.target.value);
   if (val > 0) {
     diegoBcvRate = val;
     localStorage.setItem('rcc_diego_bcv_rate', String(val));
-    renderDiegoDashboard();
+    renderDiegoActiveView();
   }
 });
 
 document.getElementById('btn-diego-refresh')?.addEventListener('click', () => {
+  fetchLiveBcvRate();
+  loadDiegoLocalesData();
+});
+document.getElementById('btn-diego-amb-refresh')?.addEventListener('click', () => {
   fetchLiveBcvRate();
   loadDiegoLocalesData();
 });
@@ -1664,6 +1741,23 @@ document.getElementById('btn-diego-toggle-local-form')?.addEventListener('click'
 });
 document.getElementById('btn-diego-cancel-local-form')?.addEventListener('click', () => {
   document.getElementById('diego-local-form')?.classList.add('hidden');
+});
+
+document.getElementById('btn-diego-toggle-nomina-form')?.addEventListener('click', () => {
+  const form = document.getElementById('diego-nomina-form');
+  if (!form) return;
+  if (form.classList.contains('hidden')) {
+    form.reset();
+    document.getElementById('dn-id').value = '';
+    document.getElementById('dn-dia').value = '1';
+    document.getElementById('dn-activo').checked = true;
+    form.classList.remove('hidden');
+  } else {
+    form.classList.add('hidden');
+  }
+});
+document.getElementById('btn-diego-cancel-nomina-form')?.addEventListener('click', () => {
+  document.getElementById('diego-nomina-form')?.classList.add('hidden');
 });
 
 async function fetchLiveBcvRate() {
@@ -1680,12 +1774,86 @@ async function fetchLiveBcvRate() {
       const inp = document.getElementById('diego-bcv-rate');
       if (inp) inp.value = avg.toFixed(2);
       if (srcEl) srcEl.textContent = 'BCV oficial en vivo';
-      renderDiegoDashboard();
+      renderDiegoActiveView();
       return;
     }
   } catch {
     if (srcEl) srcEl.textContent = 'Editable manualmente';
   }
+}
+
+function normalizePeriod(raw) {
+  const d = normalizeEncounterId(raw);
+  const m = String(d || '').match(/^(\d{4}-\d{2})/);
+  return m ? m[1] : String(raw || '').trim();
+}
+
+function formatMonthLabelES(ym) {
+  const names = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return ym || '';
+  return `${names[Math.max(0, Math.min(11, Number(m[2]) - 1))]} ${m[1]}`;
+}
+
+function getFirstOfNextMonthLabel(ym) {
+  const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return { label: '1° del mes', short: '1° mes' };
+  let y = Number(m[1]);
+  let mo = Number(m[2]) + 1;
+  if (mo > 12) { mo = 1; y += 1; }
+  const mm = String(mo).padStart(2, '0');
+  return { label: `01/${mm}/${y}`, short: `01/${mm}` };
+}
+
+function normalizeWaPhone(raw) {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  return digits.startsWith('58') ? digits : `58${digits.replace(/^0/, '')}`;
+}
+
+function populateDiegoMonthSelects() {
+  const now = new Date();
+  const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const monthsSet = new Set([currentYm, '2027-01']);
+  const salesMonths = new Set();
+
+  for (const e of diegoData.encounters) {
+    const p = normalizePeriod(e.fecha || e.id);
+    if (/^\d{4}-\d{2}$/.test(p)) monthsSet.add(p);
+  }
+  for (const v of diegoData.ventas) {
+    const ids = Array.isArray(v.encuentro_ids) ? v.encuentro_ids : [v.encuentro_ids];
+    ids.forEach((raw) => {
+      const p = normalizePeriod(raw);
+      if (/^\d{4}-\d{2}$/.test(p)) {
+        monthsSet.add(p);
+        salesMonths.add(p);
+      }
+    });
+  }
+  for (const p of [...diegoData.ambassador_payments, ...diegoData.nomina_payments]) {
+    const pm = normalizePeriod(p.periodo);
+    if (/^\d{4}-\d{2}$/.test(pm)) monthsSet.add(pm);
+  }
+
+  const sortedDesc = [...monthsSet].sort((a, b) => b.localeCompare(a));
+  if (!diegoAmbMonth || !monthsSet.has(diegoAmbMonth)) {
+    const sortedSales = [...salesMonths].sort();
+    diegoAmbMonth = sortedSales[0] || '2027-01';
+  }
+  if (!diegoNomMonth || !monthsSet.has(diegoNomMonth)) {
+    diegoNomMonth = monthsSet.has(currentYm) ? currentYm : sortedDesc[0];
+  }
+
+  const fill = (id, selectedVal) => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    sel.innerHTML = sortedDesc.map((ym) =>
+      `<option value="${ym}"${ym === selectedVal ? ' selected' : ''}>${escHtml(formatMonthLabelES(ym))}</option>`
+    ).join('');
+  };
+  fill('diego-amb-month', diegoAmbMonth);
+  fill('diego-nom-month', diegoNomMonth);
 }
 
 function fmtBs(amount) {
@@ -1735,9 +1903,15 @@ function getSaleLocalUnitUsd(sale, encMeta) {
 
 async function loadDiegoLocalesData() {
   const listEl = document.getElementById('diego-locals-list');
-  if (!listEl) return;
   if (!isCloudEnabled() || !coordPin) {
     diegoData = {
+      config: {
+        precio_un_encuentro: Number(state.profile.ticketPrices?.un_encuentro || 15),
+        precio_pase_mensual: Number(state.profile.ticketPrices?.pase_mensual || 10),
+        consumo_local_un_encuentro: 5,
+        consumo_local_pase_mensual: 2,
+        consumo_local_pase_mensual_stefany: 2.5
+      },
       locales: [{
         id: 'neo-cafe',
         venue: state.profile.defaultVenue || 'Neo Café',
@@ -1747,6 +1921,19 @@ async function loadDiegoLocalesData() {
         address: state.profile.defaultAddress || 'C.C. San Ignacio, Chacao, Caracas',
         bank: '', rif: '', pm_phone: '', wa_phone: ''
       }],
+      ambassadors: [{
+        id: 'demo',
+        email: (state.profile.email || 'mentemilenial@gmail.com').toLowerCase(),
+        nombre: state.profile.name || 'Embajador demo',
+        region_id: state.profile.regionId || 'fucsia',
+        adjetivo_sede: state.profile.sedeAdjective || 'Creativa',
+        local_nombre: state.profile.defaultVenue || 'Neo Café',
+        pm_banco: state.profile.pagoMovil?.bank || '',
+        pm_cedula: state.profile.pagoMovil?.idNumber || '',
+        pm_telefono: state.profile.pagoMovil?.phone || '',
+        pm_titular: state.profile.pagoMovil?.holder || '',
+        es_regional_40: Boolean(state.profile.isRegional)
+      }],
       encounters: state.encounters.map((e) => ({
         id: normalizeEncounterId(e.id),
         fecha: normalizeEncounterId(e.date),
@@ -1755,6 +1942,8 @@ async function loadDiegoLocalesData() {
         direccion: e.address,
         encargado: e.managerName,
         embajador_email: state.profile.email,
+        informe_local_entregado: Boolean(e.localReportDelivered),
+        reporte_coord_enviado: Boolean(e.reportSubmitted),
         pago_lj_estado: e.localPayment?.status || 'pending',
         pago_lj_fecha: e.localPayment?.date || '',
         pago_lj_metodo: e.localPayment?.method || '',
@@ -1770,28 +1959,44 @@ async function loadDiegoLocalesData() {
         tipo_ticket: r.ticketType,
         encuentro_ids: [normalizeEncounterId(r.encounterId)],
         codigo_qr_asignado: String(r.qrCode || '').toUpperCase()
-      }))
+      })),
+      ambassador_payments: [],
+      nomina: [
+        { id: 'stefany-gonzalez', nombre: 'Stefany González', cargo: 'Directora Ejecutiva', monto_usd: 950, frecuencia: 'Mensual', dia_pago: '1', banco: '', cedula: '', telefono: '', wa_phone: '', activo: true },
+        { id: 'diego-dionisio', nombre: 'Diego Dionisio', cargo: 'Administrador y Tesorería', monto_usd: 200, frecuencia: 'Mensual', dia_pago: '1', banco: '', cedula: '', telefono: '', wa_phone: '', activo: true },
+        { id: 'yicel-contreras', nombre: 'Yicel Contreras', cargo: 'Reclutadora y Onboarding', monto_usd: 200, frecuencia: 'Mensual', dia_pago: '1', banco: '', cedula: '', telefono: '', wa_phone: '', activo: true },
+        { id: 'ailed-pereira', nombre: 'Ailed Pereira', cargo: 'Creadora de Contenido', monto_usd: 100, frecuencia: 'Mensual', dia_pago: '1', banco: '', cedula: '', telefono: '', wa_phone: '', activo: true },
+        { id: 'elizabet-contadora', nombre: 'Elizabet', cargo: 'Contadora', monto_usd: 80, frecuencia: 'Mensual', dia_pago: '1', banco: '', cedula: '', telefono: '', wa_phone: '', activo: true }
+      ],
+      nomina_payments: []
     };
-    renderDiegoDashboard();
+    populateDiegoMonthSelects();
+    renderDiegoActiveView();
     return;
   }
 
-  listEl.innerHTML = '<p class="muted-text">Consultando locales y ventas confirmadas…</p>';
+  if (listEl) listEl.innerHTML = '<p class="muted-text">Consultando tesorería, embajadores y nómina…</p>';
   try {
     const res = await apiGet({ action: 'admin_locales_data', pin: coordPin });
     if (!res || !res.ok) {
-      listEl.innerHTML = `<p class="muted-text">${escHtml(res?.error || 'No se pudo cargar Pagos a Locales.')}</p>`;
+      if (listEl) listEl.innerHTML = `<p class="muted-text">${escHtml(res?.error || 'No se pudo cargar Tesorería.')}</p>`;
       return;
     }
     diegoData = {
+      config: res.config || diegoData.config,
       locales: Array.isArray(res.locales) ? res.locales : [],
+      ambassadors: Array.isArray(res.ambassadors) ? res.ambassadors : [],
       encounters: Array.isArray(res.encounters) ? res.encounters : [],
       inscriptions: Array.isArray(res.inscriptions) ? res.inscriptions : [],
-      ventas: Array.isArray(res.ventas) ? res.ventas : []
+      ventas: Array.isArray(res.ventas) ? res.ventas : [],
+      ambassador_payments: Array.isArray(res.ambassador_payments) ? res.ambassador_payments : [],
+      nomina: Array.isArray(res.nomina) ? res.nomina : [],
+      nomina_payments: Array.isArray(res.nomina_payments) ? res.nomina_payments : []
     };
-    renderDiegoDashboard();
+    populateDiegoMonthSelects();
+    renderDiegoActiveView();
   } catch {
-    listEl.innerHTML = '<p class="muted-text">Error de conexión al consultar Pagos a Locales.</p>';
+    if (listEl) listEl.innerHTML = '<p class="muted-text">Error de conexión al consultar Tesorería.</p>';
   }
 }
 
@@ -1914,6 +2119,10 @@ function renderDiegoDashboard() {
   const pendEl = document.getElementById('diego-kpi-pending');
   const paidEl = document.getElementById('diego-kpi-paid');
 
+  const heroLbl = document.getElementById('diego-hero-lbl');
+  const nextLbl = document.getElementById('diego-kpi-next-lbl');
+  if (heroLbl) heroLbl.textContent = 'Total pendiente a pagar a locales';
+  if (nextLbl) nextLbl.textContent = 'Próx. pago (Lun/Jue)';
   if (bsEl) bsEl.textContent = fmtBs(totalPendingBs);
   if (usdEl) usdEl.textContent = `${fmtUsd(totalPendingUsd)} USD · Pre-pago estimado + QR reales`;
   if (pendEl) pendEl.textContent = String(pendingCards.length);
@@ -2128,6 +2337,531 @@ document.getElementById('diego-local-form')?.addEventListener('submit', async (e
     }
   } catch {
     alert('Error de conexión al guardar datos del local.');
+  }
+});
+
+function renderDiegoAmbassadors() {
+  const listEl = document.getElementById('diego-ambassadors-list');
+  if (!listEl) return;
+
+  const periodo = diegoAmbMonth || '2027-01';
+  const paySchedule = getFirstOfNextMonthLabel(periodo);
+  const cfg = diegoData.config || {};
+  const singlePrice = Number(cfg.precio_un_encuentro || 15);
+  const monthlyPrice = Number(cfg.precio_pase_mensual || 10);
+  const singleLocal = Number(cfg.consumo_local_un_encuentro || 5);
+  const monthlyLocalStd = Number(cfg.consumo_local_pase_mensual || 2);
+  const monthlyLocalStef = Number(cfg.consumo_local_pase_mensual_stefany || 2.5);
+
+  const scannedSet = new Set(
+    diegoData.inscriptions
+      .filter((i) => i.escaneado)
+      .map((i) => `${normalizeEncounterId(i.encuentro_id)}|${String(i.codigo_qr || '').toUpperCase()}`)
+  );
+
+  // Build lookup of encounters in the selected month
+  const encMap = new Map();
+  for (const e of diegoData.encounters) {
+    const nid = normalizeEncounterId(e.id) || normalizeEncounterId(e.fecha);
+    if (!nid || normalizePeriod(nid) !== periodo) continue;
+    encMap.set(nid, { ...e, id: nid, fecha: nid });
+  }
+  for (const v of diegoData.ventas) {
+    const ids = Array.isArray(v.encuentro_ids) ? v.encuentro_ids : [v.encuentro_ids];
+    ids.forEach((raw) => {
+      const nid = normalizeEncounterId(raw);
+      if (!nid || normalizePeriod(nid) !== periodo || encMap.has(nid)) return;
+      encMap.set(nid, {
+        id: nid,
+        fecha: nid,
+        embajador_email: String(diegoData.locales[0]?.embajador_email || diegoData.ambassadors[0]?.email || 'mentemilenial@gmail.com').toLowerCase(),
+        local: diegoData.locales[0]?.venue || '',
+        informe_local_entregado: false,
+        reporte_coord_enviado: false
+      });
+    });
+  }
+
+  // Group stats per ambassador email
+  const ambMap = new Map();
+  for (const a of diegoData.ambassadors) {
+    const em = String(a.email || '').trim().toLowerCase();
+    if (!em) continue;
+    ambMap.set(em, {
+      amb: a,
+      email: em,
+      estUsd: 0,
+      estCount: 0,
+      scannedUsd: 0,
+      scannedCount: 0,
+      unlockedUsd: 0,
+      encCount: 0
+    });
+  }
+
+  for (const enc of encMap.values()) {
+    let em = String(enc.embajador_email || '').trim().toLowerCase();
+    if (!em) {
+      const locMatch = diegoData.locales.find((l) =>
+        String(l.venue || '').trim().toLowerCase() === String(enc.local || '').trim().toLowerCase()
+      );
+      em = String(locMatch?.embajador_email || diegoData.ambassadors[0]?.email || 'mentemilenial@gmail.com').trim().toLowerCase();
+    }
+    if (!ambMap.has(em)) {
+      ambMap.set(em, {
+        amb: {
+          email: em,
+          nombre: em.split('@')[0],
+          region_id: 'fucsia',
+          adjetivo_sede: '',
+          local_nombre: enc.local || '',
+          pm_banco: '', pm_cedula: '', pm_telefono: '', pm_titular: '',
+          es_regional_40: false
+        },
+        email: em,
+        estUsd: 0,
+        estCount: 0,
+        scannedUsd: 0,
+        scannedCount: 0,
+        unlockedUsd: 0,
+        encCount: 0
+      });
+    }
+    const bucket = ambMap.get(em);
+    bucket.encCount += 1;
+    const isRegional = Boolean(bucket.amb.es_regional_40);
+    const rate = isRegional ? 0.40 : 0.35;
+    const isStef = /stefany|mentemilenial|retocreativofest|retocreativoclub/.test(em)
+      || /neo\s*caf/.test(String(enc.local || bucket.amb.local_nombre || '').toLowerCase());
+    const unlocked = Boolean(enc.informe_local_entregado && enc.reporte_coord_enviado);
+
+    const matchingSales = diegoData.ventas.filter((v) => {
+      const ids = (Array.isArray(v.encuentro_ids) ? v.encuentro_ids : [v.encuentro_ids])
+        .map((x) => normalizeEncounterId(x));
+      return ids.includes(enc.id) || ids.includes(enc.fecha);
+    });
+
+    for (const s of matchingSales) {
+      const isSingle = String(s.tipo_ticket || '').toLowerCase() === 'un_encuentro';
+      const gross = isSingle ? singlePrice : monthlyPrice;
+      const localDeduct = isSingle ? singleLocal : (isStef ? monthlyLocalStef : monthlyLocalStd);
+      const commUnit = Math.max(0, gross - localDeduct) * rate;
+      bucket.estUsd += commUnit;
+      bucket.estCount += 1;
+
+      const qrKey = `${enc.id}|${String(s.codigo_qr_asignado || '').toUpperCase()}`;
+      if (scannedSet.has(qrKey)) {
+        bucket.scannedUsd += commUnit;
+        bucket.scannedCount += 1;
+        if (unlocked) bucket.unlockedUsd += commUnit;
+      }
+    }
+  }
+
+  const rows = [...ambMap.values()].map((b) => {
+    const payment = diegoData.ambassador_payments.find((p) =>
+      normalizePeriod(p.periodo) === periodo && String(p.embajador_email || '').toLowerCase() === b.email
+    ) || null;
+    const isPaid = Boolean(payment && payment.estado === 'paid');
+    const payUsd = b.scannedCount > 0 ? b.scannedUsd : b.estUsd;
+    return { ...b, payment, isPaid, payUsd };
+  }).sort((a, b) => b.payUsd - a.payUsd || a.email.localeCompare(b.email));
+
+  const pendingRows = rows.filter((r) => !r.isPaid);
+  const paidRows = rows.filter((r) => r.isPaid);
+  const totalPendingUsd = pendingRows.reduce((sum, r) => sum + r.payUsd, 0);
+
+  const heroLbl = document.getElementById('diego-hero-lbl');
+  const nextLbl = document.getElementById('diego-kpi-next-lbl');
+  const bsEl = document.getElementById('diego-total-bs');
+  const usdEl = document.getElementById('diego-total-usd');
+  const nextEl = document.getElementById('diego-kpi-next');
+  const pendEl = document.getElementById('diego-kpi-pending');
+  const paidEl = document.getElementById('diego-kpi-paid');
+
+  if (heroLbl) heroLbl.textContent = `Total pendiente a embajadores (${formatMonthLabelES(periodo)})`;
+  if (nextLbl) nextLbl.textContent = 'Fecha de pago';
+  if (bsEl) bsEl.textContent = fmtBs(totalPendingUsd * diegoBcvRate);
+  if (usdEl) usdEl.textContent = `${fmtUsd(totalPendingUsd)} USD · Se paga el 1° del mes siguiente`;
+  if (nextEl) nextEl.textContent = paySchedule.short;
+  if (pendEl) pendEl.textContent = String(pendingRows.length);
+  if (paidEl) paidEl.textContent = String(paidRows.length);
+
+  const visible = diegoAmbFilter === 'paid'
+    ? paidRows
+    : diegoAmbFilter === 'all'
+      ? rows
+      : pendingRows;
+
+  listEl.innerHTML = '';
+  if (!visible.length) {
+    listEl.innerHTML = `<p class="muted-text">No hay embajadores en el filtro "${escHtml(diegoAmbFilter)}" para ${escHtml(formatMonthLabelES(periodo))}.</p>`;
+    return;
+  }
+
+  for (const r of visible) {
+    const a = r.amb;
+    const payBs = r.payUsd * diegoBcvRate;
+    const pctLbl = a.es_regional_40 ? '40% Regional' : '35% Embajador';
+    const sedeLbl = `${String(a.region_id || 'fucsia').charAt(0).toUpperCase() + String(a.region_id || 'fucsia').slice(1)}${a.adjetivo_sede ? ' ' + a.adjetivo_sede : ''}`;
+    const bank = a.pm_banco || 'Sin banco cargado';
+    const cedula = a.pm_cedula || 'Sin cédula';
+    const phone = a.pm_telefono || 'Sin teléfono';
+    const holder = a.pm_titular || a.nombre || '—';
+    const waPhone = normalizeWaPhone(a.pm_telefono);
+    const waMsg = encodeURIComponent(
+      `Hola ${a.nombre || holder}, te adjunto el comprobante de tu comisión de Reto Creativo Club (${formatMonthLabelES(periodo)}) por ${fmtBs(payBs)} (${fmtUsd(r.payUsd)} USD · Tasa BCV ${diegoBcvRate.toFixed(2)}). ¡Gracias por liderar tu sede!`
+    );
+
+    const card = document.createElement('div');
+    card.className = `diego-local-card${r.isPaid ? ' paid' : ''}`;
+    card.innerHTML = `
+      <div class="diego-lc-head">
+        <div>
+          <div class="diego-lc-title">${escHtml(a.nombre || r.email)}</div>
+          <div class="diego-lc-sub">${escHtml(sedeLbl)} · ${pctLbl} · ${escHtml(r.email)}</div>
+        </div>
+        <span class="status-pill ${r.isPaid ? 'status-pill--active' : 'status-pill--warn'}">
+          ${r.isPaid ? 'Pagado ✓' : (r.scannedCount > 0 ? 'QR real' : 'Est. 1° mes')}
+        </span>
+      </div>
+
+      <div class="diego-amount-strip">
+        <div>
+          <div class="diego-amt-bs">${fmtBs(payBs)}</div>
+          <div class="diego-amt-usd">${fmtUsd(r.payUsd)} USD · Tasa ${diegoBcvRate.toFixed(2)}</div>
+        </div>
+        <div class="diego-amt-date">
+          <small>${r.isPaid ? 'Pagado el' : 'Pagar el 1°'}</small>
+          <b>${escHtml(r.isPaid ? (r.payment.fecha_pago || paySchedule.label) : paySchedule.label)}</b>
+        </div>
+      </div>
+
+      <div class="diego-dual-amounts">
+        <div class="diego-dual-box">
+          <span>Comisión real QR (${r.scannedCount} asist.)</span>
+          <strong>${fmtUsd(r.scannedUsd)} · ${fmtBs(r.scannedUsd * diegoBcvRate)}</strong>
+        </div>
+        <div class="diego-dual-box">
+          <span>Estimación confirmada (${r.estCount} conf.)</span>
+          <strong>${fmtUsd(r.estUsd)} · ${fmtBs(r.estUsd * diegoBcvRate)}</strong>
+        </div>
+      </div>
+
+      <div class="diego-bank-box">
+        <h4>Pago Móvil del embajador</h4>
+        <div class="diego-kv"><span>Titular</span><b class="text">${escHtml(holder)}</b></div>
+        <div class="diego-kv"><span>Banco</span><b class="text">${escHtml(bank)}</b></div>
+        <div class="diego-kv"><span>Cédula</span><b>${escHtml(cedula)}</b></div>
+        <div class="diego-kv"><span>Teléfono</span><b>${escHtml(phone)}</b></div>
+      </div>
+
+      <div class="diego-actions">
+        <button type="button" class="btn btn--outline btn--sm" data-copy-amb="${escHtml(r.email)}">📋 Copiar datos</button>
+        ${waPhone
+          ? `<a class="btn btn--sm diego-btn-wa" target="_blank" rel="noopener" href="https://wa.me/${waPhone}?text=${waMsg}">💬 Comprobante</a>`
+          : `<button type="button" class="btn btn--outline btn--sm" disabled>Sin WhatsApp</button>`}
+      </div>
+
+      ${r.isPaid
+        ? `<div class="muted-text" style="font-size:0.78rem;"><strong>Pagado:</strong> ${escHtml(r.payment.fecha_pago)} · ${escHtml(r.payment.metodo)} · Ref: ${escHtml(r.payment.referencia)} (${fmtBs(r.payment.monto_bs || payBs)})</div>`
+        : `
+          <form class="diego-pay-close" data-amb-pay-form="${escHtml(r.email)}">
+            <div class="form-grid">
+              <input type="text" name="method" placeholder="Método (Pago Móvil)" value="Pago Móvil" required />
+              <input type="text" name="reference" placeholder="Referencia #" required />
+            </div>
+            <button type="submit" class="btn btn--yellow btn--sm">Marcar pagado (${escHtml(paySchedule.short)})</button>
+          </form>
+        `}
+    `;
+
+    card.querySelector('[data-copy-amb]')?.addEventListener('click', async () => {
+      const txt = `${a.nombre || holder} (${pctLbl})\nBanco: ${bank}\nCédula: ${cedula}\nTeléfono: ${phone}\nMonto: ${fmtBs(payBs)} (${fmtUsd(r.payUsd)} USD · Tasa ${diegoBcvRate.toFixed(2)})`;
+      try {
+        await navigator.clipboard.writeText(txt);
+        alert('Datos de Pago Móvil del embajador copiados.');
+      } catch {
+        prompt('Copia estos datos:', txt);
+      }
+    });
+
+    card.querySelector('[data-amb-pay-form]')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const formEl = ev.currentTarget;
+      const method = formEl.method.value.trim();
+      const reference = formEl.reference.value.trim();
+      const submitBtn = formEl.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Guardando…';
+
+      const paymentObj = {
+        periodo,
+        embajador_email: r.email,
+        embajador_nombre: a.nombre || holder,
+        monto_usd: Number(r.payUsd.toFixed(2)),
+        tasa_bcv: Number(diegoBcvRate.toFixed(4)),
+        monto_bs: Number(payBs.toFixed(2)),
+        fecha_pago: paySchedule.label,
+        metodo: method,
+        referencia: reference,
+        estado: 'paid'
+      };
+
+      if (isCloudEnabled() && coordPin) {
+        try {
+          const resp = await apiPost({ action: 'save_ambassador_payment', pin: coordPin, payment: paymentObj });
+          if (!resp || !resp.ok) {
+            alert(resp?.error || 'No se pudo registrar el pago en Sheets.');
+            submitBtn.disabled = false;
+            submitBtn.textContent = `Marcar pagado (${paySchedule.short})`;
+            return;
+          }
+        } catch {
+          alert('Error de conexión al guardar pago.');
+          submitBtn.disabled = false;
+          submitBtn.textContent = `Marcar pagado (${paySchedule.short})`;
+          return;
+        }
+      }
+
+      const idx = diegoData.ambassador_payments.findIndex((p) =>
+        normalizePeriod(p.periodo) === periodo && String(p.embajador_email || '').toLowerCase() === r.email
+      );
+      if (idx >= 0) diegoData.ambassador_payments[idx] = paymentObj;
+      else diegoData.ambassador_payments.push(paymentObj);
+      renderDiegoAmbassadors();
+      alert(`Pago de ${a.nombre || r.email} registrado en Pagos_Embajadores.`);
+    });
+
+    listEl.appendChild(card);
+  }
+}
+
+function renderDiegoNomina() {
+  const listEl = document.getElementById('diego-nomina-list');
+  if (!listEl) return;
+
+  const periodo = diegoNomMonth || '2027-01';
+  const paySchedule = getFirstOfNextMonthLabel(periodo);
+  const members = (diegoData.nomina || []).map((m) => {
+    const payment = diegoData.nomina_payments.find((p) =>
+      normalizePeriod(p.periodo) === periodo && String(p.persona_id || '').trim() === String(m.id || '').trim()
+    ) || null;
+    const isPaid = Boolean(payment && payment.estado === 'paid');
+    return { m, payment, isPaid };
+  });
+
+  const activeMembers = members.filter((x) => x.m.activo);
+  const pendingActive = activeMembers.filter((x) => !x.isPaid);
+  const paidActive = activeMembers.filter((x) => x.isPaid);
+  const totalPendingUsd = pendingActive.reduce((sum, x) => sum + Number(x.m.monto_usd || 0), 0);
+
+  const heroLbl = document.getElementById('diego-hero-lbl');
+  const nextLbl = document.getElementById('diego-kpi-next-lbl');
+  const bsEl = document.getElementById('diego-total-bs');
+  const usdEl = document.getElementById('diego-total-usd');
+  const nextEl = document.getElementById('diego-kpi-next');
+  const pendEl = document.getElementById('diego-kpi-pending');
+  const paidEl = document.getElementById('diego-kpi-paid');
+
+  if (heroLbl) heroLbl.textContent = `Total nómina pendiente (${formatMonthLabelES(periodo)})`;
+  if (nextLbl) nextLbl.textContent = 'Fecha de pago';
+  if (bsEl) bsEl.textContent = fmtBs(totalPendingUsd * diegoBcvRate);
+  if (usdEl) usdEl.textContent = `${fmtUsd(totalPendingUsd)} USD · ${activeMembers.length} activos en nómina`;
+  if (nextEl) nextEl.textContent = `Día 1`;
+  if (pendEl) pendEl.textContent = String(pendingActive.length);
+  if (paidEl) paidEl.textContent = String(paidActive.length);
+
+  const visible = diegoNomFilter === 'paid'
+    ? members.filter((x) => x.isPaid)
+    : diegoNomFilter === 'all'
+      ? members
+      : pendingActive;
+
+  listEl.innerHTML = '';
+  if (!visible.length) {
+    listEl.innerHTML = `<p class="muted-text">No hay integrantes en el filtro "${escHtml(diegoNomFilter)}" para ${escHtml(formatMonthLabelES(periodo))}.</p>`;
+    return;
+  }
+
+  for (const { m, payment, isPaid } of visible) {
+    const usd = Number(m.monto_usd || 0);
+    const bs = usd * diegoBcvRate;
+    const bank = m.banco || 'Sin banco cargado';
+    const cedula = m.cedula || 'Sin cédula/RIF';
+    const phone = m.telefono || 'Sin teléfono';
+    const waPhone = normalizeWaPhone(m.wa_phone || m.telefono);
+    const waMsg = encodeURIComponent(
+      `Hola ${m.nombre}, te adjunto el comprobante de pago de nómina de Reto Creativo Club (${formatMonthLabelES(periodo)} · ${m.cargo}) por ${fmtBs(bs)} (${fmtUsd(usd)} USD · Tasa BCV ${diegoBcvRate.toFixed(2)}).`
+    );
+
+    const card = document.createElement('div');
+    card.className = `diego-local-card${isPaid ? ' paid' : ''}${!m.activo ? ' paused' : ''}`;
+    card.innerHTML = `
+      <div class="diego-lc-head">
+        <div>
+          <div class="diego-lc-title">${escHtml(m.nombre)}</div>
+          <div class="diego-lc-sub">${escHtml(m.cargo)} · ${escHtml(m.frecuencia || 'Mensual')}</div>
+        </div>
+        <span class="status-pill ${isPaid ? 'status-pill--active' : (m.activo ? 'status-pill--warn' : '')}">
+          ${isPaid ? 'Pagado ✓' : (m.activo ? 'Pendiente' : 'Pausado')}
+        </span>
+      </div>
+
+      <div class="diego-amount-strip">
+        <div>
+          <div class="diego-amt-bs">${fmtBs(bs)}</div>
+          <div class="diego-amt-usd">${fmtUsd(usd)} USD · Tasa ${diegoBcvRate.toFixed(2)}</div>
+        </div>
+        <div class="diego-amt-date">
+          <small>${isPaid ? 'Pagado el' : 'Pago regular'}</small>
+          <b>${escHtml(isPaid ? (payment.fecha_pago || `Día ${m.dia_pago || 1}`) : `Día ${m.dia_pago || 1} del mes`)}</b>
+        </div>
+      </div>
+
+      <div class="diego-bank-box">
+        <h4>Datos Pago Móvil</h4>
+        <div class="diego-kv"><span>Banco</span><b class="text">${escHtml(bank)}</b></div>
+        <div class="diego-kv"><span>Cédula / RIF</span><b>${escHtml(cedula)}</b></div>
+        <div class="diego-kv"><span>Teléfono</span><b>${escHtml(phone)}</b></div>
+      </div>
+
+      <div class="diego-actions">
+        <button type="button" class="btn btn--outline btn--sm" data-copy-nom="${escHtml(m.id)}">📋 Copiar datos</button>
+        ${waPhone
+          ? `<a class="btn btn--sm diego-btn-wa" target="_blank" rel="noopener" href="https://wa.me/${waPhone}?text=${waMsg}">💬 Comprobante</a>`
+          : `<button type="button" class="btn btn--outline btn--sm" data-edit-nom="${escHtml(m.id)}">✎ Editar datos</button>`}
+      </div>
+      ${waPhone ? `<button type="button" class="btn btn--outline btn--sm" data-edit-nom="${escHtml(m.id)}">✎ Editar monto / datos</button>` : ''}
+
+      ${isPaid
+        ? `<div class="muted-text" style="font-size:0.78rem;"><strong>Pagado:</strong> ${escHtml(payment.fecha_pago)} · ${escHtml(payment.metodo)} · Ref: ${escHtml(payment.referencia)} (${fmtBs(payment.monto_bs || bs)})</div>`
+        : (m.activo ? `
+          <form class="diego-pay-close" data-nom-pay-form="${escHtml(m.id)}">
+            <div class="form-grid">
+              <input type="text" name="method" placeholder="Método (Pago Móvil)" value="Pago Móvil" required />
+              <input type="text" name="reference" placeholder="Referencia #" required />
+            </div>
+            <button type="submit" class="btn btn--yellow btn--sm">Marcar nómina pagada</button>
+          </form>
+        ` : '')}
+    `;
+
+    card.querySelector('[data-copy-nom]')?.addEventListener('click', async () => {
+      const txt = `${m.nombre} — ${m.cargo}\nBanco: ${bank}\nCédula/RIF: ${cedula}\nTeléfono: ${phone}\nMonto: ${fmtBs(bs)} (${fmtUsd(usd)} USD · Tasa ${diegoBcvRate.toFixed(2)})`;
+      try {
+        await navigator.clipboard.writeText(txt);
+        alert('Datos de nómina copiados.');
+      } catch {
+        prompt('Copia estos datos:', txt);
+      }
+    });
+
+    card.querySelector('[data-edit-nom]')?.addEventListener('click', () => {
+      const form = document.getElementById('diego-nomina-form');
+      if (!form) return;
+      document.getElementById('dn-id').value = m.id || '';
+      document.getElementById('dn-nombre').value = m.nombre || '';
+      document.getElementById('dn-cargo').value = m.cargo || '';
+      document.getElementById('dn-monto').value = String(m.monto_usd ?? '');
+      document.getElementById('dn-dia').value = m.dia_pago || '1';
+      document.getElementById('dn-banco').value = m.banco || '';
+      document.getElementById('dn-cedula').value = m.cedula || '';
+      document.getElementById('dn-telefono').value = m.telefono || '';
+      document.getElementById('dn-wa').value = m.wa_phone || '';
+      document.getElementById('dn-activo').checked = Boolean(m.activo);
+      form.classList.remove('hidden');
+      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    card.querySelector('[data-nom-pay-form]')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const formEl = ev.currentTarget;
+      const method = formEl.method.value.trim();
+      const reference = formEl.reference.value.trim();
+      const submitBtn = formEl.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Guardando…';
+
+      const today = new Date();
+      const todayStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+      const paymentObj = {
+        periodo,
+        persona_id: m.id,
+        nombre: m.nombre,
+        cargo: m.cargo,
+        monto_usd: Number(usd.toFixed(2)),
+        tasa_bcv: Number(diegoBcvRate.toFixed(4)),
+        monto_bs: Number(bs.toFixed(2)),
+        fecha_pago: todayStr,
+        metodo: method,
+        referencia: reference,
+        estado: 'paid'
+      };
+
+      if (isCloudEnabled() && coordPin) {
+        try {
+          const resp = await apiPost({ action: 'save_nomina_payment', pin: coordPin, payment: paymentObj });
+          if (!resp || !resp.ok) {
+            alert(resp?.error || 'No se pudo registrar el pago de nómina.');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Marcar nómina pagada';
+            return;
+          }
+        } catch {
+          alert('Error de conexión al registrar nómina.');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Marcar nómina pagada';
+          return;
+        }
+      }
+
+      const idx = diegoData.nomina_payments.findIndex((p) =>
+        normalizePeriod(p.periodo) === periodo && String(p.persona_id || '').trim() === String(m.id || '').trim()
+      );
+      if (idx >= 0) diegoData.nomina_payments[idx] = paymentObj;
+      else diegoData.nomina_payments.push(paymentObj);
+      renderDiegoNomina();
+      alert(`Pago de nómina de ${m.nombre} registrado en Pagos_Nomina.`);
+    });
+
+    listEl.appendChild(card);
+  }
+}
+
+document.getElementById('diego-nomina-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!isCloudEnabled() || !coordPin) {
+    alert('Conecta Google Apps Script primero.');
+    return;
+  }
+  const member = {
+    id: document.getElementById('dn-id').value.trim(),
+    nombre: document.getElementById('dn-nombre').value.trim(),
+    cargo: document.getElementById('dn-cargo').value.trim(),
+    monto_usd: Number(document.getElementById('dn-monto').value || 0),
+    frecuencia: 'Mensual',
+    dia_pago: document.getElementById('dn-dia').value.trim() || '1',
+    banco: document.getElementById('dn-banco').value.trim(),
+    cedula: document.getElementById('dn-cedula').value.trim(),
+    telefono: document.getElementById('dn-telefono').value.trim(),
+    wa_phone: document.getElementById('dn-wa').value.trim(),
+    activo: document.getElementById('dn-activo').checked
+  };
+  try {
+    const r = await apiPost({ action: 'save_nomina_member', pin: coordPin, member });
+    if (r && r.ok) {
+      document.getElementById('diego-nomina-form').reset();
+      document.getElementById('dn-id').value = '';
+      document.getElementById('diego-nomina-form').classList.add('hidden');
+      await loadDiegoLocalesData();
+      alert('Integrante guardado en la hoja Nomina.');
+    } else {
+      alert(r?.error || 'No se pudo guardar el integrante.');
+    }
+  } catch {
+    alert('Error de conexión al guardar integrante.');
   }
 });
 

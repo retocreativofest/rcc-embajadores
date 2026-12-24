@@ -49,8 +49,11 @@ function setup() {
   ]);
   setupVentas(ss);
   setupLocales(ss);
+  setupNomina(ss);
+  setupPagosEmbajadores(ss);
+  setupPagosNomina(ss);
   getOrCreateDriveFolder();
-  return { ok: true, message: 'Hojas (incluyendo Ventas y Locales) y carpeta de Drive listas.' };
+  return { ok: true, message: 'Hojas (incluyendo Ventas, Locales, Nomina y Pagos) y carpeta de Drive listas.' };
 }
 
 function setupLocales(ssOpt) {
@@ -66,6 +69,46 @@ function setupLocales(ssOpt) {
     ]
   ]);
   return { ok: true, message: 'Pestaña Locales lista.' };
+}
+
+function setupNomina(ssOpt) {
+  const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
+  const nowIso = new Date().toISOString();
+  ensureSheet(ss, 'Nomina', [
+    'id', 'nombre', 'cargo', 'monto_usd', 'frecuencia', 'dia_pago',
+    'banco', 'cedula', 'telefono', 'wa_phone', 'activo', 'actualizado_en'
+  ], [
+    ['stefany-gonzalez', 'Stefany González', 'Directora Ejecutiva', 950, 'Mensual', '1', '', '', '', '', true, nowIso],
+    ['diego-dionisio', 'Diego Dionisio', 'Administrador y Tesorería', 200, 'Mensual', '1', '', '', '', '', true, nowIso],
+    ['yicel-contreras', 'Yicel Contreras', 'Reclutadora y Onboarding', 200, 'Mensual', '1', '', '', '', '', true, nowIso],
+    ['ailed-pereira', 'Ailed Pereira', 'Creadora de Contenido', 100, 'Mensual', '1', '', '', '', '', true, nowIso],
+    ['elizabet-contadora', 'Elizabet', 'Contadora', 80, 'Mensual', '1', '', '', '', '', true, nowIso]
+  ]);
+  return { ok: true, message: 'Pestaña Nomina lista.' };
+}
+
+function setupPagosEmbajadores(ssOpt) {
+  const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheet(ss, 'Pagos_Embajadores', [
+    'id', 'periodo', 'embajador_email', 'embajador_nombre', 'monto_usd',
+    'tasa_bcv', 'monto_bs', 'fecha_pago', 'metodo', 'referencia', 'estado', 'actualizado_en'
+  ]);
+  return { ok: true, message: 'Pestaña Pagos_Embajadores lista.' };
+}
+
+function setupPagosNomina(ssOpt) {
+  const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheet(ss, 'Pagos_Nomina', [
+    'id', 'periodo', 'persona_id', 'nombre', 'cargo', 'monto_usd',
+    'tasa_bcv', 'monto_bs', 'fecha_pago', 'metodo', 'referencia', 'estado', 'actualizado_en'
+  ]);
+  return { ok: true, message: 'Pestaña Pagos_Nomina lista.' };
+}
+
+function normPeriodo_(raw) {
+  const d = normalizeEncIds_(raw)[0] || String(raw || '').trim();
+  const m = d.match(/^(\d{4}-\d{2})/);
+  return m ? m[1] : String(raw || '').trim();
 }
 
 function setupVentas(ssOpt) {
@@ -336,14 +379,41 @@ function doGet(e) {
       const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
       if (String(e.parameter.pin || '') !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
       setupLocales(ss);
+      setupNomina(ss);
+      setupPagosEmbajadores(ss);
+      setupPagosNomina(ss);
+      const config = {
+        precio_un_encuentro: Number(cfg.precio_un_encuentro || 15),
+        precio_pase_mensual: Number(cfg.precio_pase_mensual || 10),
+        consumo_local_un_encuentro: Number(cfg.consumo_local_un_encuentro || 5),
+        consumo_local_pase_mensual: Number(cfg.consumo_local_pase_mensual || 2),
+        consumo_local_pase_mensual_stefany: Number(cfg.consumo_local_pase_mensual_stefany || 2.5)
+      };
       const locales = sheetToObjects(ss.getSheetByName('Locales'))
         .filter((l) => String(l.venue || l.id || '').trim() !== '');
+      const ambassadors = sheetToObjects(ss.getSheetByName('Embajadores'))
+        .filter((x) => String(x.email || '').trim() !== '')
+        .map((x) => ({
+          id: x.id || '',
+          email: String(x.email || '').trim().toLowerCase(),
+          nombre: x.nombre || '',
+          region_id: x.region_id || 'fucsia',
+          ciudad: x.ciudad || '',
+          zona: x.zona || '',
+          adjetivo_sede: x.adjetivo_sede || '',
+          local_nombre: x.local_nombre || '',
+          pm_banco: x.pm_banco || '',
+          pm_cedula: x.pm_cedula || '',
+          pm_telefono: x.pm_telefono || '',
+          pm_titular: x.pm_titular || '',
+          es_regional_40: Boolean(x.es_regional_40 === true || String(x.es_regional_40).toLowerCase() === 'true')
+        }));
       const encounters = sheetToObjects(ss.getSheetByName('Encuentros')).map((enc) => {
         const normId = (normalizeEncIds_(enc.id)[0] || String(enc.id || '').trim());
         const normFecha = (normalizeEncIds_(enc.fecha)[0] || String(enc.fecha || '').trim());
         return {
           id: normId,
-          embajador_email: enc.embajador_email || '',
+          embajador_email: String(enc.embajador_email || '').trim().toLowerCase(),
           titulo: enc.titulo || '',
           mes_key: enc.mes_key || '',
           sesion_idx: enc.sesion_idx || 0,
@@ -353,6 +423,8 @@ function doGet(e) {
           local: enc.local || '',
           direccion: enc.direccion || '',
           encargado: enc.encargado || '',
+          informe_local_entregado: Boolean(enc.informe_local_entregado === true || String(enc.informe_local_entregado).toLowerCase() === 'true'),
+          reporte_coord_enviado: Boolean(enc.reporte_coord_enviado === true || String(enc.reporte_coord_enviado).toLowerCase() === 'true'),
           pago_lj_estado: enc.pago_lj_estado || 'pending',
           pago_lj_fecha: enc.pago_lj_fecha || '',
           pago_lj_metodo: enc.pago_lj_metodo || '',
@@ -378,7 +450,64 @@ function doGet(e) {
           codigo_qr_asignado: String(v.codigo_qr_asignado || '').trim().toUpperCase(),
           fecha_pago: v.fecha_pago || ''
         }));
-      return jsonOut({ ok: true, locales, encounters, inscriptions, ventas });
+      const ambassador_payments = sheetToObjects(ss.getSheetByName('Pagos_Embajadores'))
+        .filter((p) => String(p.embajador_email || '').trim() !== '')
+        .map((p) => ({
+          id: String(p.id || ''),
+          periodo: normPeriodo_(p.periodo),
+          embajador_email: String(p.embajador_email || '').trim().toLowerCase(),
+          embajador_nombre: p.embajador_nombre || '',
+          monto_usd: Number(String(p.monto_usd || 0).replace(',', '.')),
+          tasa_bcv: Number(String(p.tasa_bcv || 0).replace(',', '.')),
+          monto_bs: Number(String(p.monto_bs || 0).replace(',', '.')),
+          fecha_pago: p.fecha_pago || '',
+          metodo: p.metodo || '',
+          referencia: p.referencia || '',
+          estado: p.estado || 'paid'
+        }));
+      const nomina = sheetToObjects(ss.getSheetByName('Nomina'))
+        .filter((n) => String(n.nombre || n.id || '').trim() !== '')
+        .map((n) => ({
+          id: String(n.id || ''),
+          nombre: String(n.nombre || '').trim(),
+          cargo: String(n.cargo || '').trim(),
+          monto_usd: Number(String(n.monto_usd || 0).replace(',', '.')),
+          frecuencia: String(n.frecuencia || 'Mensual').trim(),
+          dia_pago: String(n.dia_pago || '1').trim(),
+          banco: String(n.banco || '').trim(),
+          cedula: String(n.cedula || '').trim(),
+          telefono: String(n.telefono || '').trim(),
+          wa_phone: String(n.wa_phone || '').trim(),
+          activo: !(n.activo === false || String(n.activo).toLowerCase() === 'false')
+        }));
+      const nomina_payments = sheetToObjects(ss.getSheetByName('Pagos_Nomina'))
+        .filter((p) => String(p.persona_id || p.nombre || '').trim() !== '')
+        .map((p) => ({
+          id: String(p.id || ''),
+          periodo: normPeriodo_(p.periodo),
+          persona_id: String(p.persona_id || '').trim(),
+          nombre: p.nombre || '',
+          cargo: p.cargo || '',
+          monto_usd: Number(String(p.monto_usd || 0).replace(',', '.')),
+          tasa_bcv: Number(String(p.tasa_bcv || 0).replace(',', '.')),
+          monto_bs: Number(String(p.monto_bs || 0).replace(',', '.')),
+          fecha_pago: p.fecha_pago || '',
+          metodo: p.metodo || '',
+          referencia: p.referencia || '',
+          estado: p.estado || 'paid'
+        }));
+      return jsonOut({
+        ok: true,
+        config,
+        locales,
+        ambassadors,
+        encounters,
+        inscriptions,
+        ventas,
+        ambassador_payments,
+        nomina,
+        nomina_payments
+      });
     }
 
     if (action === 'list_ambassadors') {
@@ -998,6 +1127,126 @@ function doPost(e) {
         localSheet.appendRow(values);
       }
       return jsonOut({ ok: true, id: rawId });
+    }
+
+    if (action === 'save_ambassador_payment') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) {
+        return jsonOut({ ok: false, error: 'PIN inválido' });
+      }
+      setupPagosEmbajadores(ss);
+      const sheet = ss.getSheetByName('Pagos_Embajadores');
+      const p = payload.payment || {};
+      const periodo = normPeriodo_(p.periodo);
+      const embEmail = String(p.embajador_email || '').trim().toLowerCase();
+      if (!periodo || !embEmail) {
+        return jsonOut({ ok: false, error: 'Falta periodo o correo del embajador.' });
+      }
+      const id = periodo + '|' + embEmail;
+      const rows = sheetToObjects(sheet);
+      const existing = rows.find((r) => String(r.id || '') === id
+        || (normPeriodo_(r.periodo) === periodo && String(r.embajador_email || '').trim().toLowerCase() === embEmail));
+      const nowIso = new Date().toISOString();
+      const values = [
+        id,
+        "'" + periodo,
+        embEmail,
+        String(p.embajador_nombre || '').trim(),
+        Number(p.monto_usd || 0),
+        Number(p.tasa_bcv || 0),
+        Number(p.monto_bs || 0),
+        String(p.fecha_pago || '').trim(),
+        String(p.metodo || 'Pago Móvil').trim(),
+        String(p.referencia || '').trim(),
+        'paid',
+        nowIso
+      ];
+      if (existing) {
+        sheet.getRange(existing._row, 1, 1, values.length).setValues([values]);
+      } else {
+        sheet.appendRow(values);
+      }
+      return jsonOut({ ok: true, id });
+    }
+
+    if (action === 'save_nomina_member') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) {
+        return jsonOut({ ok: false, error: 'PIN inválido' });
+      }
+      setupNomina(ss);
+      const sheet = ss.getSheetByName('Nomina');
+      const m = payload.member || {};
+      const nombre = String(m.nombre || '').trim();
+      if (!nombre) return jsonOut({ ok: false, error: 'Escribe el nombre.' });
+      const rawId = String(m.id || nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+      const rows = sheetToObjects(sheet);
+      const existing = rows.find((r) => String(r.id || '').trim().toLowerCase() === rawId.toLowerCase());
+      const nowIso = new Date().toISOString();
+      const values = [
+        rawId,
+        nombre,
+        String(m.cargo || '').trim(),
+        Number(m.monto_usd || 0),
+        String(m.frecuencia || 'Mensual').trim(),
+        String(m.dia_pago || '1').trim(),
+        String(m.banco || '').trim(),
+        String(m.cedula || '').trim(),
+        String(m.telefono || '').trim(),
+        String(m.wa_phone || '').trim(),
+        m.activo !== false && String(m.activo).toLowerCase() !== 'false',
+        nowIso
+      ];
+      if (existing) {
+        sheet.getRange(existing._row, 1, 1, values.length).setValues([values]);
+      } else {
+        sheet.appendRow(values);
+      }
+      return jsonOut({ ok: true, id: rawId });
+    }
+
+    if (action === 'save_nomina_payment') {
+      const cfg = getConfigMap(ss);
+      const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
+      if (String(payload.pin) !== validPin) {
+        return jsonOut({ ok: false, error: 'PIN inválido' });
+      }
+      setupPagosNomina(ss);
+      const sheet = ss.getSheetByName('Pagos_Nomina');
+      const p = payload.payment || {};
+      const periodo = normPeriodo_(p.periodo);
+      const personaId = String(p.persona_id || '').trim();
+      if (!periodo || !personaId) {
+        return jsonOut({ ok: false, error: 'Falta periodo o persona.' });
+      }
+      const id = periodo + '|' + personaId;
+      const rows = sheetToObjects(sheet);
+      const existing = rows.find((r) => String(r.id || '') === id
+        || (normPeriodo_(r.periodo) === periodo && String(r.persona_id || '').trim() === personaId));
+      const nowIso = new Date().toISOString();
+      const values = [
+        id,
+        "'" + periodo,
+        personaId,
+        String(p.nombre || '').trim(),
+        String(p.cargo || '').trim(),
+        Number(p.monto_usd || 0),
+        Number(p.tasa_bcv || 0),
+        Number(p.monto_bs || 0),
+        String(p.fecha_pago || '').trim(),
+        String(p.metodo || 'Pago Móvil').trim(),
+        String(p.referencia || '').trim(),
+        'paid',
+        nowIso
+      ];
+      if (existing) {
+        sheet.getRange(existing._row, 1, 1, values.length).setValues([values]);
+      } else {
+        sheet.appendRow(values);
+      }
+      return jsonOut({ ok: true, id });
     }
 
     if (action === 'coord_update') {

@@ -683,7 +683,7 @@
       <div id="coord-controls" class="form-stack hidden">
         <div class="coord-tabs" role="tablist" aria-label="Secciones de coordinación">
           <button id="coord-tab-btn-general" class="coord-tab active" type="button" role="tab" aria-selected="true">⚙️ Coordinación</button>
-          <button id="coord-tab-btn-diego" class="coord-tab" type="button" role="tab" aria-selected="false">💼 Pagos a Locales · Diego</button>
+          <button id="coord-tab-btn-diego" class="coord-tab" type="button" role="tab" aria-selected="false">💼 Tesorería · Diego</button>
         </div>
 
         <div id="coord-tab-general" class="form-stack">
@@ -783,10 +783,16 @@
         </div>
 
         <div id="coord-tab-diego" class="form-stack hidden">
+          <div class="diego-subtabs" role="tablist" aria-label="Secciones de tesorería">
+            <button type="button" class="diego-subtab active" data-diego-subtab="locales" role="tab" aria-selected="true">🏪 Locales</button>
+            <button type="button" class="diego-subtab" data-diego-subtab="embajadores" role="tab" aria-selected="false">🎨 Embajadores</button>
+            <button type="button" class="diego-subtab" data-diego-subtab="nomina" role="tab" aria-selected="false">👥 Nómina</button>
+          </div>
+
           <div class="diego-hero">
             <div class="diego-hero__top">
               <div>
-                <div class="diego-hero__lbl">Total pendiente a pagar a locales</div>
+                <div id="diego-hero-lbl" class="diego-hero__lbl">Total pendiente a pagar a locales</div>
                 <div id="diego-total-bs" class="diego-hero__bs">Bs. 0,00</div>
                 <div id="diego-total-usd" class="diego-hero__usd">$0,00 USD · Estimación previa confirmada</div>
               </div>
@@ -799,7 +805,7 @@
             <div class="diego-kpis">
               <div class="diego-kpi">
                 <strong id="diego-kpi-next">—</strong>
-                <span>Próx. pago (Lun/Jue)</span>
+                <span id="diego-kpi-next-lbl">Próx. pago (Lun/Jue)</span>
               </div>
               <div class="diego-kpi">
                 <strong id="diego-kpi-pending">0</strong>
@@ -812,72 +818,158 @@
             </div>
           </div>
 
-          <div class="diego-toolbar">
-            <div class="diego-filters" role="group" aria-label="Filtrar pagos a locales">
-              <button class="diego-chip active" type="button" data-diego-filter="pending">Pendientes</button>
-              <button class="diego-chip" type="button" data-diego-filter="paid">Pagados</button>
-              <button class="diego-chip" type="button" data-diego-filter="all">Todos</button>
+          <div id="diego-panel-locales" class="form-stack">
+            <div class="diego-toolbar">
+              <div class="diego-filters" role="group" aria-label="Filtrar pagos a locales">
+                <button class="diego-chip active" type="button" data-diego-filter="pending">Pendientes</button>
+                <button class="diego-chip" type="button" data-diego-filter="paid">Pagados</button>
+                <button class="diego-chip" type="button" data-diego-filter="all">Todos</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="btn-diego-refresh" class="btn btn--outline btn--sm" type="button">↻ Actualizar</button>
+                <button id="btn-diego-toggle-local-form" class="diego-btn-add" type="button">+ Datos de local</button>
+              </div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button id="btn-diego-refresh" class="btn btn--outline btn--sm" type="button">↻ Actualizar</button>
-              <button id="btn-diego-toggle-local-form" class="diego-btn-add" type="button">+ Datos de local</button>
+
+            <form id="diego-local-form" class="subcard hidden">
+              <h3>Datos bancarios y contacto del local</h3>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Nombre del local *</span>
+                  <input id="dl-venue" type="text" placeholder="Ej. Neo Café" required />
+                </label>
+                <label class="field">
+                  <span>Sede / Región</span>
+                  <input id="dl-sede" type="text" placeholder="Ej. Fucsia Creativa" />
+                </label>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Encargado del local</span>
+                  <input id="dl-manager" type="text" placeholder="Nombre del encargado" />
+                </label>
+                <label class="field">
+                  <span>Correo embajador</span>
+                  <input id="dl-email" type="email" placeholder="mentemilenial@gmail.com" />
+                </label>
+              </div>
+              <label class="field">
+                <span>Dirección</span>
+                <input id="dl-address" type="text" placeholder="C.C. San Ignacio, Chacao, Caracas" />
+              </label>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Banco (Pago Móvil / Transf.)</span>
+                  <input id="dl-bank" type="text" placeholder="0102 - Banco de Venezuela" />
+                </label>
+                <label class="field">
+                  <span>RIF / Cédula</span>
+                  <input id="dl-rif" type="text" placeholder="J-12345678-9" />
+                </label>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Teléfono Pago Móvil</span>
+                  <input id="dl-pm-phone" type="tel" placeholder="0412-0000000" />
+                </label>
+                <label class="field">
+                  <span>WhatsApp para comprobante</span>
+                  <input id="dl-wa-phone" type="tel" placeholder="584120000000" />
+                </label>
+              </div>
+              <div class="card__actions">
+                <button class="btn btn--primary btn--sm" type="submit">Guardar datos del local</button>
+                <button id="btn-diego-cancel-local-form" class="btn btn--outline btn--sm" type="button">Cancelar</button>
+              </div>
+            </form>
+
+            <div id="diego-locals-list" class="form-stack">
+              <p class="muted-text">Cargando pagos a locales…</p>
             </div>
           </div>
 
-          <form id="diego-local-form" class="subcard hidden">
-            <h3>Datos bancarios y contacto del local</h3>
-            <div class="form-grid">
-              <label class="field">
-                <span>Nombre del local *</span>
-                <input id="dl-venue" type="text" placeholder="Ej. Neo Café" required />
-              </label>
-              <label class="field">
-                <span>Sede / Región</span>
-                <input id="dl-sede" type="text" placeholder="Ej. Fucsia Creativa" />
-              </label>
+          <div id="diego-panel-embajadores" class="form-stack hidden">
+            <div class="diego-toolbar">
+              <select id="diego-amb-month" class="diego-select" aria-label="Mes de cierre embajadores"></select>
+              <div class="diego-filters" role="group" aria-label="Filtrar pagos a embajadores">
+                <button class="diego-chip active" type="button" data-diego-amb-filter="pending">Pendientes</button>
+                <button class="diego-chip" type="button" data-diego-amb-filter="paid">Pagados</button>
+                <button class="diego-chip" type="button" data-diego-amb-filter="all">Todos</button>
+              </div>
+              <button id="btn-diego-amb-refresh" class="btn btn--outline btn--sm" type="button">↻ Actualizar</button>
             </div>
-            <div class="form-grid">
-              <label class="field">
-                <span>Encargado del local</span>
-                <input id="dl-manager" type="text" placeholder="Nombre del encargado" />
-              </label>
-              <label class="field">
-                <span>Correo embajador</span>
-                <input id="dl-email" type="email" placeholder="mentemilenial@gmail.com" />
-              </label>
+            <div id="diego-ambassadors-list" class="form-stack">
+              <p class="muted-text">Cargando liquidación de embajadores…</p>
             </div>
-            <label class="field">
-              <span>Dirección</span>
-              <input id="dl-address" type="text" placeholder="C.C. San Ignacio, Chacao, Caracas" />
-            </label>
-            <div class="form-grid">
-              <label class="field">
-                <span>Banco (Pago Móvil / Transf.)</span>
-                <input id="dl-bank" type="text" placeholder="0102 - Banco de Venezuela" />
-              </label>
-              <label class="field">
-                <span>RIF / Cédula</span>
-                <input id="dl-rif" type="text" placeholder="J-12345678-9" />
-              </label>
-            </div>
-            <div class="form-grid">
-              <label class="field">
-                <span>Teléfono Pago Móvil</span>
-                <input id="dl-pm-phone" type="tel" placeholder="0412-0000000" />
-              </label>
-              <label class="field">
-                <span>WhatsApp para comprobante</span>
-                <input id="dl-wa-phone" type="tel" placeholder="584120000000" />
-              </label>
-            </div>
-            <div class="card__actions">
-              <button class="btn btn--primary btn--sm" type="submit">Guardar datos del local</button>
-              <button id="btn-diego-cancel-local-form" class="btn btn--outline btn--sm" type="button">Cancelar</button>
-            </div>
-          </form>
+          </div>
 
-          <div id="diego-locals-list" class="form-stack">
-            <p class="muted-text">Cargando pagos a locales…</p>
+          <div id="diego-panel-nomina" class="form-stack hidden">
+            <div class="diego-toolbar">
+              <select id="diego-nom-month" class="diego-select" aria-label="Mes de nómina"></select>
+              <div class="diego-filters" role="group" aria-label="Filtrar nómina">
+                <button class="diego-chip active" type="button" data-diego-nom-filter="pending">Pendientes</button>
+                <button class="diego-chip" type="button" data-diego-nom-filter="paid">Pagados</button>
+                <button class="diego-chip" type="button" data-diego-nom-filter="all">Todos</button>
+              </div>
+              <button id="btn-diego-toggle-nomina-form" class="diego-btn-add" type="button">+ Persona</button>
+            </div>
+
+            <form id="diego-nomina-form" class="subcard hidden">
+              <h3>Integrante de nómina</h3>
+              <input id="dn-id" type="hidden" />
+              <div class="form-grid">
+                <label class="field">
+                  <span>Nombre *</span>
+                  <input id="dn-nombre" type="text" placeholder="Nombre y apellido" required />
+                </label>
+                <label class="field">
+                  <span>Cargo *</span>
+                  <input id="dn-cargo" type="text" placeholder="Ej. Contadora" required />
+                </label>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Monto mensual (USD) *</span>
+                  <input id="dn-monto" type="number" step="0.01" min="0" placeholder="200" required />
+                </label>
+                <label class="field">
+                  <span>Día de pago</span>
+                  <input id="dn-dia" type="text" value="1" placeholder="1" />
+                </label>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Banco (Pago Móvil)</span>
+                  <input id="dn-banco" type="text" placeholder="0102 - Banco de Venezuela" />
+                </label>
+                <label class="field">
+                  <span>Cédula / RIF</span>
+                  <input id="dn-cedula" type="text" placeholder="V-12345678" />
+                </label>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Teléfono Pago Móvil</span>
+                  <input id="dn-telefono" type="tel" placeholder="0412-0000000" />
+                </label>
+                <label class="field">
+                  <span>WhatsApp comprobante</span>
+                  <input id="dn-wa" type="tel" placeholder="584120000000" />
+                </label>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:700;">
+                <input id="dn-activo" type="checkbox" checked />
+                <span>Activo en nómina mensual</span>
+              </label>
+              <div class="card__actions">
+                <button class="btn btn--primary btn--sm" type="submit">Guardar integrante</button>
+                <button id="btn-diego-cancel-nomina-form" class="btn btn--outline btn--sm" type="button">Cancelar</button>
+              </div>
+            </form>
+
+            <div id="diego-nomina-list" class="form-stack">
+              <p class="muted-text">Cargando nómina del equipo…</p>
+            </div>
           </div>
         </div>
       </div>

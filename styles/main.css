@@ -1564,3 +1564,49 @@ dialog.modal::backdrop { background: rgba(11, 11, 15, 0.65); }
 .diego-pay-close .form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.diego-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+.diego-subtab {
+  font-family: var(--display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: center;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diego-subtab.active {
+  background: var(--ink);
+  color: var(--yellow);
+  box-shadow: 2px 2px 0 var(--purple);
+}
+.diego-select {
+  font-family: var(--display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+  min-width: 0;
+}
+.diego-local-card.paused {
+  background: #F3F4F6;
+  border-color: #9CA3AF;
+  box-shadow: 3px 3px 0 #9CA3AF;
+  opacity: 0.85;
+}
