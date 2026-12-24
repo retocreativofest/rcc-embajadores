@@ -399,5 +399,5 @@ export const ENCOUNTER_RESOURCES = {
 export function getEncounterResources(monthKey, sessionIndex = 0) {
   const mk = monthKey === 'jun' ? 'jul' : (monthKey || 'ene');
   const idx = Number(sessionIndex) || 0;
-  return ENCOUNTER_RESOURCES[${mk}-] || null;
+  return ENCOUNTER_RESOURCES[`${mk}-${idx}`] || null;
 }
