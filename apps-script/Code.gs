@@ -151,6 +151,26 @@ function verifyAmbassadorAuth_(ss, email, clave) {
   return { ok: true, profile: row };
 }
 
+function normalizeEncIds_(raw) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return [Utilities.formatDate(raw, Session.getScriptTimeZone() || 'America/Caracas', 'yyyy-MM-dd')];
+  }
+  return String(raw || '')
+    .split(',')
+    .map((s) => {
+      const t = s.trim();
+      if (!t) return '';
+      const iso = t.match(/(\d{4}-\d{2}-\d{2})/);
+      if (iso) return iso[1];
+      const dt = new Date(t);
+      if (!isNaN(dt.getTime()) && /[A-Za-z]{3}\s+\d{1,2}\s+\d{4}/.test(t)) {
+        return Utilities.formatDate(dt, Session.getScriptTimeZone() || 'America/Caracas', 'yyyy-MM-dd');
+      }
+      return t;
+    })
+    .filter(Boolean);
+}
+
 function getDisponibilidad_(ss) {
   const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
   const ocupados = {};
@@ -162,7 +182,7 @@ function getDisponibilidad_(ss) {
       const expMs = new Date(v.reservado_hasta).getTime();
       if (!isNaN(expMs) && ahoraMs > expMs) return;
     }
-    const ids = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const ids = normalizeEncIds_(v.encuentro_ids);
     ids.forEach((id) => {
       ocupados[id] = (ocupados[id] || 0) + 1;
     });
@@ -342,7 +362,7 @@ function doGet(e) {
         if (String(v.estado_pago || '').trim().toLowerCase() !== 'verificado') return;
         const qr = String(v.codigo_qr_asignado || '').trim().toUpperCase();
         if (!qr) return;
-        const vEncIds = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const vEncIds = normalizeEncIds_(v.encuentro_ids);
         vEncIds.forEach((encId) => {
           const key = encId + '|' + qr;
           if (seen[key]) return;
@@ -521,7 +541,7 @@ function doPost(e) {
       ventasSheet.getRange(v._row, 19).setValue(qrCode);
 
       const inscSheet = ss.getSheetByName('Inscripciones');
-      const encIds = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const encIds = normalizeEncIds_(v.encuentro_ids);
       const nowIso = new Date().toISOString();
 
       encIds.forEach((encId) => {
@@ -840,7 +860,7 @@ function doPost(e) {
       const verifiedSale = ventas.find((v) => {
         if (String(v.estado_pago || '').trim().toLowerCase() !== 'verificado') return false;
         if (String(v.codigo_qr_asignado || '').trim().toUpperCase() !== reqQr) return false;
-        const encIds = String(v.encuentro_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const encIds = normalizeEncIds_(v.encuentro_ids);
         return encIds.indexOf(reqEncId) !== -1;
       });
       if (!verifiedSale) return jsonOut({ ok: false, error: 'QR no encontrado o pago no verificado' });

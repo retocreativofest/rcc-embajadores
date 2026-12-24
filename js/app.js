@@ -94,6 +94,56 @@ function setAppUnlocked(unlocked) {
   document.getElementById('app-nav')?.classList.toggle('hidden', !unlocked);
 }
 
+let lastSyncAt = 0;
+
+function normalizeEncounterId(raw) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    const y = raw.getFullYear();
+    const m = String(raw.getMonth() + 1).padStart(2, '0');
+    const d = String(raw.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const isoMatch = s.match(/(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime()) && /[A-Za-z]{3}\s+\d{1,2}\s+\d{4}/.test(s)) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return s;
+}
+
+function renderParticipantsListInto(containerEl, regs) {
+  if (!containerEl) return;
+  containerEl.innerHTML = '';
+  if (!regs.length) {
+    containerEl.innerHTML = '<p class="muted-text">Aún no hay inscritos verificados en este encuentro. Comparte tu link personalizado.</p>';
+    return;
+  }
+  const monthlyRateLbl = `$${getMonthlyLocalRate(state.profile) === 2.5 ? '2.50' : '2'} local`;
+  for (const reg of regs) {
+    const item = document.createElement('div');
+    item.className = 'list-item';
+    const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : `Pase mensual (${monthlyRateLbl})`;
+    item.innerHTML = `
+      <div>
+        <div class="list-item__title">${escHtml(reg.name)}</div>
+        <div class="list-item__sub">${ticketLabel} · Código QR: <strong>${escHtml(reg.qrCode)}</strong></div>
+      </div>
+      <div class="list-item__right">
+        <span class="status-pill ${reg.scanned ? 'status-pill--active' : 'status-pill--warn'}">
+          ${reg.scanned ? 'QR Escaneado' : 'Por escanear'}
+        </span>
+      </div>
+    `;
+    containerEl.appendChild(item);
+  }
+}
+
 async function authenticateAndSync(email, clave) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanClave = String(clave || '').trim();
@@ -205,7 +255,7 @@ async function authenticateAndSync(email, clave) {
           .map((r) => [`${r.encounterId}|${String(r.qrCode || '').toUpperCase()}`, r.scannedAt || new Date().toISOString()])
       );
       state.registrations = res.registrations.map((r) => {
-        const encId = String(r.encuentro_id || '').trim();
+        const encId = normalizeEncounterId(r.encuentro_id);
         const qr = String(r.codigo_qr || '').trim().toUpperCase();
         const key = `${encId}|${qr}`;
         const wasLocalScanned = localScanned.has(key);
@@ -224,6 +274,7 @@ async function authenticateAndSync(email, clave) {
       });
     }
 
+    lastSyncAt = Date.now();
     saveState(state);
     setAppUnlocked(true);
     if (!state.profile.name || !state.profile.pagoMovil?.phone) {
@@ -714,11 +765,12 @@ function renderDashboard() {
     fill.style.width = `${qAlert.pct}%`;
     fill.style.background = qAlert.missing === 0 ? '#16A34A' : (qAlert.level === 'urgent' ? '#F0479B' : '#F59E0B');
 
-    document.getElementById('next-confirmed-count').textContent = win.canViewRealtime ? fin.totalConfirmed : '—';
-    document.getElementById('next-72h-countdown').textContent = win.canViewRealtime
-      ? '(visible en tiempo real)'
-      : '(visible desde 72h antes)';
+    document.getElementById('next-confirmed-count').textContent = fin.totalConfirmed;
+    document.getElementById('next-72h-countdown').textContent = '(verificados en tiempo real)';
     document.getElementById('next-scanned-count').textContent = fin.totalScanned;
+
+    const nextRegs = state.registrations.filter((r) => r.encounterId === next.id || r.encounterId === next.date);
+    renderParticipantsListInto(document.getElementById('next-participants-list'), nextRegs);
 
     renderClassGuide('next-class-guide', next);
   }
@@ -814,39 +866,21 @@ function renderLinkAndRegistrations() {
   const listEl = document.getElementById('registrations-list');
   listEl.innerHTML = '';
 
-  const regs = state.registrations.filter((r) => r.encounterId === enc.id);
+  const regs = state.registrations.filter((r) => r.encounterId === enc.id || r.encounterId === enc.date);
 
-  if (!win.canViewRealtime) {
-    notice.innerHTML = `<strong>Ventana de 72 horas aún no abierta:</strong> Podrás ver las inscripciones confirmadas en tiempo real desde 72 horas antes del encuentro (${win.label}).`;
-    return;
-  }
+  notice.innerHTML = `<strong>Inscritos verificados en tiempo real:</strong> Mostrando ${regs.length} participante(s) confirmado(s). Mínimo requerido: ${MIN_PARTICIPANTS}. Solo suman a tu pago USD al escanear su QR presencialmente.`;
 
-  notice.innerHTML = `<strong>${win.label}:</strong> Mostrando ${regs.length} inscripción(es) confirmada(s) en tiempo real. Mínimo requerido: ${MIN_PARTICIPANTS}. Solo suman a tu pago USD al escanear su QR presencialmente.`;
-
-  if (regs.length === 0) {
-    listEl.innerHTML = '<p class="muted-text">Aún no hay inscritos en este encuentro. Comparte tu link personalizado.</p>';
-    return;
-  }
-
-  const monthlyRateLbl = `$${getMonthlyLocalRate(state.profile) === 2.5 ? '2.50' : '2'} local`;
-  for (const reg of regs) {
-    const item = document.createElement('div');
-    item.className = 'list-item';
-    const ticketLabel = reg.ticketType === 'un_encuentro' ? 'Un encuentro ($5 local)' : `Pase mensual (${monthlyRateLbl})`;
-    item.innerHTML = `
-      <div>
-        <div class="list-item__title">${reg.name}</div>
-        <div class="list-item__sub">${ticketLabel} · Código: <strong>${reg.qrCode}</strong></div>
-      </div>
-      <div class="list-item__right">
-        <span class="status-pill ${reg.scanned ? 'status-pill--active' : 'status-pill--warn'}">
-          ${reg.scanned ? 'QR Escaneado' : 'Por escanear'}
-        </span>
-      </div>
-    `;
-    listEl.appendChild(item);
-  }
+  renderParticipantsListInto(listEl, regs);
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const auth = getAuth();
+  if (!auth || !auth.email || !auth.clave) return;
+  if (Date.now() - lastSyncAt > 30000) {
+    authenticateAndSync(auth.email, auth.clave).catch(() => {});
+  }
+});
 
 async function copyLinkForEncounter(enc) {
   const link = buildPersonalLink(state.profile, enc?.id);
