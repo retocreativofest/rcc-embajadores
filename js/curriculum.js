@@ -64,7 +64,7 @@ export const MONTHLY_CURRICULUM = {
     materials: 'Cartulina gruesa o papel para acrílico, 3 colores primarios + blanco y negro, 1 pincel plano mediano, vaso de agua y trapo.',
     sessions: [
       { code: 'S1', guided: 'Mezclar 3 secundarios limpios y 2 tonos quebrados; pintar 3 franjas horizontales de oscuro a claro.', challenge: 'Limón partido en 15 pinceladas: Pintar un «Limón partido» sobre un fondo contrastante aplicando máximo 15 pinceladas visibles sin detallar contornos finos.' },
-      { code: 'S2', guided: 'Temperatura y complementarios: 1) mismo color, dos fondos; 2) pares complementarios; 3) luz cálida, sombra fría.', challenge: 'Paisaje al revés en 2 colores: Pintar un paisaje nocturno o atardecer usando solo un par de complementarios y blanco (sin negro), con la hoja volteada boca abajo hasta terminar los 20 minutos.' },
+      { code: 'S2', guided: 'Temperatura y complementarios: 1) mismo color, dos fondos; 2) pares complementarios; 3) luz cálida, sombra fría.', challenge: 'Paisaje en 2 colores sin rotar la hoja: Pintar un paisaje nocturno o atardecer usando solo un par de complementarios y blanco (sin negro), sin rotar ni mover la hoja durante los 20 minutos.' },
       { code: 'S3', guided: 'Color expresivo: misma ventana con planta pintada en versión calma (azules/verdes) y versión tensa (rojo/verde).', challenge: 'Autorretrato sin lavar el pincel: Pintar un autorretrato expresivo de cómo te sientes hoy usando máximo 3 colores y sin lavar el pincel ni una sola vez: cada mezcla ocurre directo sobre el papel.' }
     ]
   },
