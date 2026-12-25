@@ -164,7 +164,7 @@ export const MONTHLY_CURRICULUM = {
       { code: 'S1', guided: 'Síntesis de identidad y propuesta de valor conectando lo que dibujas con lo que ofreces.', challenge: 'Tarjeta o bio de presentación en 20 minutos para redes o eventos.' },
       { code: 'S2', guided: 'Curaduría y ficha de 3 piezas del año (Problema, Solución visual, Resultado).', challenge: 'Ficha visual de proceso: Armar en 20 minutos una lámina comparativa de tu mejor pieza mostrando boceto o proceso, resultado final y su ficha de 3 líneas (encargo, solución y aprendizaje).' },
       { code: 'S3', guided: 'Estructura de presentación para clientes o redes en pocos segundos.', challenge: 'Lámina de venta o portafolio en 20 minutos con imagen, titular y CTA.' },
-      { code: 'S4 (Integración)', guided: 'Encuentro de integración: armar tu mini-portafolio de presentación integrando propuesta de valor, tus 3 piezas curadas con ficha técnica y estructura para clientes/redes.', challenge: 'Cada participante presenta su mini-portafolio frente al grupo (1–2 min), explicando qué hace, cuál es su estilo y a quién le habla, por qué elegió esas 3 piezas y ese orden, y cuál es su llamado a la acción (CTA).' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: armar tu mini-portafolio de presentación integrando propuesta de valor, tus 3 piezas curadas con ficha técnica y estructura para clientes/redes.', challenge: 'Cada participante presenta su mini-portafolio frente al grupo (1–2 min), explicando qué hace, cuál es su estilo y a quién le habla, por qué eligió esas 3 piezas y ese orden, y cuál es su llamado a la acción (CTA).' }
     ]
   }
 };
