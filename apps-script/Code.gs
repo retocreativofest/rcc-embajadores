@@ -52,8 +52,39 @@ function setup() {
   setupNomina(ss);
   setupPagosEmbajadores(ss);
   setupPagosNomina(ss);
+  setupReportesEmbajadores(ss);
   getOrCreateDriveFolder();
-  return { ok: true, message: 'Hojas (incluyendo Ventas, Locales, Nomina y Pagos) y carpeta de Drive listas.' };
+  return { ok: true, message: 'Hojas (incluyendo Ventas, Locales, Nomina, Pagos y Reportes) y carpeta de Drive listas.' };
+}
+
+function setupReportesEmbajadores(ssOpt) {
+  const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheet(ss, 'Reportes_Embajadores', [
+    'reporte_id', 'fecha_registro', 'prioridad', 'sede_embajador', 'fecha_encuentro',
+    'codigo_reserva', 'verificado_como_participante', 'motivo', 'detalle',
+    'es_menor_involucrado', 'confidencial_frente_embajador', 'nombre_reportante',
+    'contacto_reportante', 'evidencia_url', 'estado'
+  ]);
+  return { ok: true, message: 'Pestaña Reportes_Embajadores lista.' };
+}
+
+function saveEvidenciaReporteToDrive_(base64DataUrl, filename) {
+  if (!base64DataUrl || typeof base64DataUrl !== 'string') return '';
+  const m = base64DataUrl.match(/^data:(image\/[a-z0-9.+-]+|application\/pdf);base64,(.+)$/i);
+  if (!m) return '';
+  const mime = m[1].toLowerCase();
+  let bytes;
+  try { bytes = Utilities.base64Decode(m[2]); } catch (e) { return ''; }
+  if (!bytes || bytes.length < 200 || bytes.length > 6 * 1024 * 1024) return '';
+  const ext = mime === 'application/pdf' ? '.pdf' : (mime.indexOf('png') !== -1 ? '.png' : (mime.indexOf('webp') !== -1 ? '.webp' : '.jpg'));
+  const cleanName = String(filename || 'evidencia').replace(/[^\w.-]+/g, '_').slice(0, 80);
+  const finalName = cleanName.toLowerCase().endsWith(ext) ? cleanName : (cleanName + ext);
+  const parent = getOrCreateDriveFolder();
+  const subIt = parent.getFoldersByName('Reportes_Embajadores_Privado');
+  const folder = subIt.hasNext() ? subIt.next() : parent.createFolder('Reportes_Embajadores_Privado');
+  const file = folder.createFile(Utilities.newBlob(bytes, mime, finalName));
+  try { file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW); } catch (e) {}
+  return file.getUrl();
 }
 
 function ensureLocalesEmailCol_(sheet) {
@@ -934,6 +965,135 @@ function doPost(e) {
         return jsonOut({ ok: true, message: 'Listo: te enviamos tu código de reserva a ' + email + '. Revisa también tu carpeta de Spam o Promociones.' });
       } catch (mailErr) {
         return jsonOut({ ok: false, error: 'No pudimos enviar el correo en este momento. Escríbenos por WhatsApp (0412-0390423) para ayudarte.' });
+      }
+    }
+
+    if (action === 'reportar_embajador') {
+      const r = payload.reporte || {};
+      const motivo = String(r.motivo || '').trim().slice(0, 160);
+      const detalle = String(r.detalle || '').trim().slice(0, 2000);
+      const sedeEmbajador = String(r.sedeEmbajador || '').trim().slice(0, 160) || 'Fucsia Creativa · Neo Café (@mentemilenial)';
+      let fechaEncuentro = String(r.fechaEncuentro || '').trim().slice(0, 40);
+      const codigoReserva = String(r.codigoReserva || '').trim().toUpperCase().slice(0, 40);
+      const esMenor = Boolean(r.esMenor);
+      const confidencial = r.confidencial !== false;
+      const nombreRep = String(r.nombre || '').trim().slice(0, 120);
+      const contactoRep = String(r.contacto || '').trim().slice(0, 160);
+
+      if (!motivo) {
+        return jsonOut({ ok: false, error: 'Selecciona el motivo del reporte.' });
+      }
+      if (detalle.length < 10) {
+        return jsonOut({ ok: false, error: 'Cuéntanos con un poco más de detalle qué ocurrió (mínimo 10 caracteres).' });
+      }
+
+      const cache = CacheService.getScriptCache();
+      const repKey = 'rcc_rep_' + (codigoReserva || contactoRep || 'anon').toLowerCase().replace(/[^\w@.-]+/g, '').slice(0, 60);
+      if (cache.get(repKey)) {
+        return jsonOut({ ok: false, error: 'Ya recibimos tu reporte hace un momento. Espera un minuto antes de enviar otro.' });
+      }
+      const hrCount = Number(cache.get('rcc_rep_hr') || 0);
+      if (hrCount >= 20) {
+        return jsonOut({ ok: false, error: 'Se alcanzó el límite temporal de envíos. Intenta de nuevo más tarde o escríbenos a retocreativofest@gmail.com.' });
+      }
+
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(10000)) return jsonOut({ ok: false, error: 'Sistema ocupado, intenta de nuevo en unos segundos.' });
+      try {
+        setupReportesEmbajadores(ss);
+        const repSheet = ss.getSheetByName('Reportes_Embajadores');
+        const reporteId = 'REP-' + Date.now().toString(36).toUpperCase().slice(-6);
+
+        let verificado = codigoReserva ? 'Código no encontrado' : 'Anónimo / sin código';
+        if (codigoReserva) {
+          const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+          const v = ventas.find((x) => {
+            const vQr = String(x.codigo_qr_asignado || '').trim().toUpperCase();
+            const vId = String(x.venta_id || '').trim().toUpperCase();
+            return vQr === codigoReserva || vId === codigoReserva;
+          });
+          if (v) {
+            verificado = 'Sí (' + String(v.nombre || '') + ' · ' + String(v.estado_pago || '') + ')';
+            if (!fechaEncuentro && v.encuentro_ids) fechaEncuentro = String(v.encuentro_ids);
+          }
+        }
+
+        const prioridad = (esMenor || /cobro directo|acoso|menores|irrespetuoso|lopnna/i.test(motivo)) ? 'URGENTE' : 'NORMAL';
+
+        let evidenciaUrl = '';
+        if (r.evidenciaDataUrl) {
+          evidenciaUrl = saveEvidenciaReporteToDrive_(
+            r.evidenciaDataUrl,
+            'Evidencia_' + reporteId + '_' + (r.evidenciaNombre || 'prueba')
+          );
+          if (!evidenciaUrl) {
+            return jsonOut({ ok: false, error: 'El archivo de prueba no es válido o supera el límite permitido (máx. 5 MB).' });
+          }
+        }
+
+        repSheet.appendRow([
+          reporteId,
+          new Date().toISOString(),
+          prioridad,
+          sedeEmbajador,
+          fechaEncuentro,
+          codigoReserva,
+          verificado,
+          motivo,
+          detalle,
+          esMenor ? 'Sí' : 'No',
+          confidencial ? 'Sí' : 'No',
+          nombreRep || 'Anónimo',
+          contactoRep || 'No indicado',
+          evidenciaUrl,
+          'Nuevo'
+        ]);
+
+        cache.put(repKey, '1', 60);
+        cache.put('rcc_rep_hr', String(hrCount + 1), 3600);
+
+        try {
+          const cfgNotif = getConfigMap(ss);
+          const destino = String(cfgNotif.correo_notificacion || Session.getEffectiveUser().getEmail() || '').trim();
+          if (destino && MailApp.getRemainingDailyQuota() > 2) {
+            MailApp.sendEmail({
+              to: destino,
+              name: 'Buzón Confidencial RCC',
+              subject: (prioridad === 'URGENTE' ? '[URGENTE · RCC] ' : '[RCC] ') + 'Reporte confidencial · ' + motivo + ' (' + reporteId + ')',
+              body: [
+                'Nuevo reporte confidencial en Reto Creativo Club (solo visible para Dirección):',
+                '',
+                'ID: ' + reporteId,
+                'Prioridad: ' + prioridad,
+                'Sede / Embajador: ' + sedeEmbajador,
+                'Fecha del encuentro: ' + (fechaEncuentro || 'No indicada'),
+                'Código de reserva: ' + (codigoReserva || 'No indicado'),
+                'Verificado como participante: ' + verificado,
+                'Motivo: ' + motivo,
+                'Menor involucrado (16-17): ' + (esMenor ? 'Sí (atender con representante · LOPNNA)' : 'No'),
+                'Confidencialidad frente al embajador: ' + (confidencial ? 'Sí (no revelar al embajador)' : 'No requerida'),
+                'Nombre del reportante: ' + (nombreRep || 'Anónimo'),
+                'Contacto: ' + (contactoRep || 'No indicado'),
+                '',
+                'Detalle:',
+                detalle,
+                '',
+                'Evidencia privada en Drive: ' + (evidenciaUrl || 'Sin archivo adjunto'),
+                '',
+                'Hoja privada (pestaña Reportes_Embajadores):',
+                ss.getUrl()
+              ].join('\n')
+            });
+          }
+        } catch (mailErr) {}
+
+        return jsonOut({
+          ok: true,
+          reporteId: reporteId,
+          message: 'Recibimos tu reporte de forma confidencial (' + reporteId + '). Solo Dirección tiene acceso a esta información.'
+        });
+      } finally {
+        lock.releaseLock();
       }
     }
 
