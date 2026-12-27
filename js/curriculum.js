@@ -73,10 +73,10 @@ export const MONTHLY_CURRICULUM = {
     theme: 'Collage y composición',
     materials: 'Cartulina gruesa o papel para acrílico, revistas/papeles de colores/texturas, tijeras, pega en barra y colores.',
     sessions: [
-      { code: 'S1', guided: 'Tríptico de equilibrio visual: 9 formas en 3 micro-composiciones (simetría, tensión diagonal y 70% fondo libre).', challenge: 'Rincón secreto en 3 recortes aprovechando el fondo para dar aire y lectura.' },
-      { code: 'S2', guided: 'Jerarquía visual para portada: organizar formas, texturas y títulos en borrador antes de pegar.', challenge: 'Portada de libro imaginario ("El recetario mágico") con 3 recortes y 1 título corto.' },
+      { code: 'S1', guided: 'Tríptico de equilibrio visual: recortar 9 formas geométricas u orgánicas y armar 3 composiciones en tarjetitas usando únicamente esos 9 recortes (simetría central, tensión diagonal y 70% fondo libre).', challenge: 'Rincón secreto en 3 recortes aprovechando el fondo para dar aire y lectura.' },
+      { code: 'S2', guided: 'Jerarquía visual para portada: diseñar una portada con 3 niveles obligatorios de lectura (1.º protagonista dominante, 2.º título secundario y 3.º detalle de apoyo), probar 2 bocetos sin pegar (manda imagen vs. manda título) y validar con la «prueba de los 3 segundos» en mesa de revisión.', challenge: 'Afiche de festival imposible: cubrir casi todo el fondo con recortes y texturas (mínimo 8 piezas) y lograr que 1 solo protagonista y el título se lean al instante por contraste de tamaño, color o encuadre.' },
       { code: 'S3', guided: 'Diseño de 3 arcanos mayores (tarot simbólico) con símbolos y ritmo visual coherente.', challenge: 'Diseñar solo usando recortes un pastel que represente tu energía o estado de ánimo.' },
-      { code: 'S4 (Integración)', guided: 'Encuentro de integración: diseñar la portada de tu propia revista o libro biográfico con equilibrio visual, jerarquía y espacio negativo.', challenge: 'Cada participante presenta la portada de su revista o libro biográfico frente al grupo (1–2 min), explicando qué elemento eligió como protagonista, cómo usó el equilibrio y el espacio negativo, y qué cuenta esa composición sobre su historia.' }
+      { code: 'S4 (Integración)', guided: 'Encuentro de integración: Libro autobiográfico — diseñar la portada de tu libro autobiográfico integrando equilibrio visual, jerarquía clara en 3 niveles, espacio negativo intencional y un título rotulado o recortado a mano.', challenge: 'Cada participante presenta la portada de su libro autobiográfico frente al grupo (1–2 min), explicando qué elemento eligió como protagonista, cómo organizó la jerarquía visual y el espacio negativo, y qué cuenta esa composición sobre su historia.' }
     ]
   },
   mar: {

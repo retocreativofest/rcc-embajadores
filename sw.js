@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rcc-embajadores-v26';
+const CACHE_NAME = 'rcc-embajadores-v27';
 const ASSETS = [
   './',
   './index.html',
