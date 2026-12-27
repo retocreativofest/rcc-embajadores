@@ -1608,7 +1608,7 @@ async function loadPendingVentas() {
       card.innerHTML = `
         <div class="venta-item__top">
           <span>${escHtml(v.nombre)} · ${escHtml(v.codigo_qr || v.venta_id)}</span>
-          <span class="status-pill status-pill--warn">*${escHtml(v.referencia_4 || '—')}</span>
+          <span class="status-pill status-pill--warn">${v.referencia_4 ? '*' + escHtml(v.referencia_4) : escHtml(v.metodo_pago || 'Pendiente')}</span>
         </div>
         <div class="venta-item__meta">
           ${escHtml(ticketLbl)} · Fechas: ${escHtml(v.encuentro_ids)}<br>
@@ -1616,6 +1616,7 @@ async function loadPendingVentas() {
           ${escHtml(v.correo)} · ${escHtml(v.whatsapp)}
         </div>
         <div class="venta-item__actions">
+          ${v.comprobante_url ? `<a class="btn btn--outline btn--sm" href="${escHtml(v.comprobante_url)}" target="_blank" rel="noopener">📎 Ver comprobante</a>` : ''}
           <button type="button" class="btn btn--primary btn--sm" data-approve="${escHtml(v.venta_id)}">Aprobar y emitir QR</button>
           <button type="button" class="btn btn--outline btn--sm" data-reject="${escHtml(v.venta_id)}">Rechazar</button>
         </div>

@@ -120,14 +120,117 @@ function normPeriodo_(raw) {
 
 function setupVentas(ssOpt) {
   const ss = ssOpt || SpreadsheetApp.getActiveSpreadsheet();
-  ensureSheet(ss, 'Ventas', [
+  const sheet = ensureSheet(ss, 'Ventas', [
     'venta_id', 'fecha_registro', 'reservado_hasta', 'estado_pago', 'tipo_ticket', 'encuentro_ids',
     'nombre', 'correo', 'whatsapp', 'edad_rango', 'tecnica', 'nivel_experiencia',
     'monto_usd', 'tasa_bcv', 'monto_bs', 'metodo_pago', 'referencia_4',
     'consumo_local_real_usd', 'codigo_qr_asignado', 'notas', 'fecha_pago',
-    'telegram_user_id', 'telegram_vence', 'telegram_estado'
+    'telegram_user_id', 'telegram_vence', 'telegram_estado', 'comprobante_url'
   ]);
+  ensureVentasCols_(sheet);
   return { ok: true, message: 'Pestaña Ventas lista.' };
+}
+
+function ensureVentasCols_(sheet) {
+  if (!sheet || sheet.getLastRow() < 1) return;
+  const cols = sheet.getLastColumn();
+  if (cols < 21) sheet.getRange(1, 21).setValue('fecha_pago');
+  if (cols < 24) sheet.getRange(1, 22, 1, 3).setValues([['telegram_user_id', 'telegram_vence', 'telegram_estado']]);
+  if (cols < 25) sheet.getRange(1, 25).setValue('comprobante_url');
+}
+
+function saveComprobanteToDrive_(base64DataUrl, filename) {
+  if (!base64DataUrl || typeof base64DataUrl !== 'string') return '';
+  const m = base64DataUrl.match(/^data:(image\/[a-z0-9.+-]+|application\/pdf);base64,(.+)$/i);
+  if (!m) return '';
+  const mime = m[1].toLowerCase();
+  let bytes;
+  try { bytes = Utilities.base64Decode(m[2]); } catch (e) { return ''; }
+  if (!bytes || bytes.length < 200 || bytes.length > 6 * 1024 * 1024) return '';
+  const ext = mime === 'application/pdf' ? '.pdf' : (mime.indexOf('png') !== -1 ? '.png' : (mime.indexOf('webp') !== -1 ? '.webp' : '.jpg'));
+  const cleanName = String(filename || 'comprobante').replace(/[^\w.-]+/g, '_').slice(0, 80);
+  const finalName = cleanName.toLowerCase().endsWith(ext) ? cleanName : (cleanName + ext);
+  const parent = getOrCreateDriveFolder();
+  const subIt = parent.getFoldersByName('Comprobantes_Pago');
+  const folder = subIt.hasNext() ? subIt.next() : parent.createFolder('Comprobantes_Pago');
+  const file = folder.createFile(Utilities.newBlob(bytes, mime, finalName));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return file.getUrl();
+}
+
+function generateUniqueClubCode_(ventasSheet) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const existing = {};
+  if (ventasSheet && ventasSheet.getLastRow() >= 2) {
+    const colVals = ventasSheet.getRange(2, 19, ventasSheet.getLastRow() - 1, 1).getValues();
+    colVals.forEach((row) => {
+      const c = String(row[0] || '').trim().toUpperCase();
+      if (c) existing[c] = true;
+    });
+  }
+  for (let tries = 0; tries < 15; tries++) {
+    let suffix = '';
+    for (let i = 0; i < 5; i++) {
+      suffix += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+    }
+    const candidate = 'RCC-' + suffix;
+    if (!existing[candidate]) return candidate;
+  }
+  return 'RCC-' + Date.now().toString(36).slice(-5).toUpperCase();
+}
+
+function escClubHtml_(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function enviarCorreoCodigoClub_(destino, nombre, reservas, esRecuperacion) {
+  if (!destino || !reservas || !reservas.length) return false;
+  if (MailApp.getRemainingDailyQuota() <= 5) return false;
+  const primero = String(nombre || '').trim().split(/\s+/)[0] || '';
+  const principal = reservas[0];
+  const asunto = esRecuperacion
+    ? '[Reto Creativo Club] Aquí tienes tu código de reserva'
+    : ('[Reto Creativo Club] Tu código de reserva · ' + principal.code);
+  const cardsHtml = reservas.map((r) => {
+    const ticketLbl = r.tipo_ticket === 'pase_mensual' ? 'Pase mensual ($30 USD)' : 'Una sesión ($15 USD)';
+    const est = String(r.estado_pago || 'pendiente').toLowerCase();
+    const estBadge = est === 'verificado'
+      ? '<span style="display:inline-block;background:#84D7DF;color:#0B0B0F;border:2px solid #0B0B0F;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;">Pago verificado</span>'
+      : (est === 'pendiente'
+        ? '<span style="display:inline-block;background:#FFD60A;color:#0B0B0F;border:2px solid #0B0B0F;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;">En verificación (hasta 24 h)</span>'
+        : '<span style="display:inline-block;background:#E9DDF5;color:#0B0B0F;border:2px solid #0B0B0F;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;">' + escClubHtml_(r.estado_pago || est) + '</span>');
+    return '<div style="background:#FFFFFF;border:3px solid #0B0B0F;border-radius:14px;padding:16px;margin:14px 0;text-align:center;">' +
+      '<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6B3FA0;margin-bottom:6px;">Código de reserva</div>' +
+      '<div style="display:inline-block;background:#FFF3C4;border:2.5px solid #0B0B0F;border-radius:10px;padding:10px 20px;font-family:monospace;font-size:26px;font-weight:800;letter-spacing:.06em;color:#0B0B0F;">' + escClubHtml_(r.code) + '</div>' +
+      '<div style="margin-top:10px;">' + estBadge + '</div>' +
+      '<p style="margin:10px 0 0;font-size:13.5px;color:#3A3446;line-height:1.45;"><b>' + escClubHtml_(ticketLbl) + '</b><br>' +
+      (r.encuentro_ids ? 'Fechas: ' + escClubHtml_(r.encuentro_ids) + '<br>' : '') +
+      (r.metodo_pago ? 'Método: ' + escClubHtml_(r.metodo_pago) : '') + '</p>' +
+      '</div>';
+  }).join('');
+  const intro = esRecuperacion
+    ? 'Aquí tienes ' + (reservas.length > 1 ? 'tus códigos de reserva registrados' : 'tu código de reserva registrado') + ' con este correo:'
+    : 'Recibimos tu inscripción y tu comprobante de pago. Tu puesto queda <b>apartado hasta por 24 horas</b> mientras verificamos el pago.';
+  const htmlBody =
+    '<div style="background:#FBF9FF;padding:24px 12px;font-family:Arial,sans-serif;color:#0B0B0F;">' +
+      '<div style="max-width:520px;margin:0 auto;background:#FFFFFF;border:3px solid #0B0B0F;border-radius:18px;padding:24px 20px;text-align:center;">' +
+        '<div style="display:inline-block;background:#FFD60A;border:2px solid #0B0B0F;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#0B0B0F;">Reto Creativo Club</div>' +
+        '<h1 style="font-size:22px;margin:14px 0 8px;color:#6B3FA0;">Hola' + (primero ? ', ' + escClubHtml_(primero) : '') + '</h1>' +
+        '<p style="font-size:14.5px;line-height:1.5;margin:0 0 12px;color:#0B0B0F;">' + intro + '</p>' +
+        cardsHtml +
+        '<p style="font-size:13px;line-height:1.5;color:#3A3446;margin:12px 0 18px;"><b>Guarda este correo:</b> necesitarás este código junto con tu correo electrónico para revisar tu cupo y descargar tu tarjeta QR.</p>' +
+        '<a href="https://retocreativofest.com/club/#mi-cupo" style="display:inline-block;background:#FFD60A;color:#0B0B0F;text-decoration:none;font-weight:800;font-size:14.5px;padding:12px 22px;border:2.5px solid #0B0B0F;border-radius:10px;">Revisar mi cupo →</a>' +
+        '<p style="font-size:12px;color:#6B6578;margin:18px 0 0;">Reto Creativo Club · @retocreativofest</p>' +
+      '</div>' +
+    '</div>';
+  MailApp.sendEmail({
+    to: destino,
+    name: 'Reto Creativo Club',
+    replyTo: 'retocreativofest@gmail.com',
+    subject: asunto,
+    htmlBody: htmlBody
+  });
+  return true;
 }
 
 function ensureSheet(ss, name, headers, defaultRows) {
@@ -321,14 +424,14 @@ function doGet(e) {
     if (action === 'consultar_cupo') {
       const email = String(e.parameter.email || '').trim().toLowerCase();
       const ref = String(e.parameter.ref || '').trim().toUpperCase();
-      if (!email || !ref) return jsonOut({ ok: false, error: 'Ingresa tu correo y tus últimos 4 caracteres o código.' });
+      if (!email || !ref) return jsonOut({ ok: false, error: 'Ingresa tu correo electrónico y tu código de reserva (ej. RCC-AB12C).' });
       const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
       const matches = ventas.filter((v) => {
         const vMail = String(v.correo || '').trim().toLowerCase();
         const vRef4 = String(v.referencia_4 || '').trim().toUpperCase();
         const vQr = String(v.codigo_qr_asignado || '').trim().toUpperCase();
         const vId = String(v.venta_id || '').trim().toUpperCase();
-        return vMail === email && (vRef4 === ref || vQr === ref || vId === ref);
+        return vMail === email && (vQr === ref || vId === ref || (vRef4 && vRef4 === ref));
       });
       if (!matches.length) return jsonOut({ ok: false, error: 'No encontramos una reserva con esos datos.' });
       const v = matches[matches.length - 1];
@@ -376,7 +479,8 @@ function doGet(e) {
           metodo_pago: v.metodo_pago,
           referencia_4: v.referencia_4,
           fecha_pago: v.fecha_pago || '',
-          codigo_qr: v.codigo_qr_asignado
+          codigo_qr: v.codigo_qr_asignado,
+          comprobante_url: v.comprobante_url || ''
         }));
       return jsonOut({ ok: true, ventas: pendientes });
     }
@@ -680,6 +784,10 @@ function doPost(e) {
           }
         }
 
+        if (!r.comprobanteDataUrl) {
+          return jsonOut({ ok: false, error: 'Adjunta la captura o PDF de tu comprobante de pago para continuar.' });
+        }
+
         const tipo = r.tipoTicket === 'pase_mensual' ? 'pase_mensual' : 'un_encuentro';
         const baseUsd = tipo === 'pase_mensual' ? 30 : 15;
         const montoUsd = Number(r.montoUsd || baseUsd);
@@ -689,14 +797,19 @@ function doPost(e) {
         const tasa = Number(r.tasaBcv || 0);
         const montoBs = tasa ? Number((baseUsd * tasa).toFixed(2)) : '';
         const ventaId = 'V-' + Date.now().toString(36).toUpperCase();
-        const code = 'RCC-' + Math.random().toString(36).substring(2, 7).toUpperCase();
         const ahora = new Date();
         const hasta24h = new Date(ahora.getTime() + 24 * 3600 * 1000);
 
         setupVentas(ss);
         const ventasSheet = ss.getSheetByName('Ventas');
-        if (ventasSheet.getLastRow() >= 1 && ventasSheet.getLastColumn() < 21) {
-          ventasSheet.getRange(1, 21).setValue('fecha_pago');
+        ensureVentasCols_(ventasSheet);
+        const code = generateUniqueClubCode_(ventasSheet);
+        const comprobanteUrl = saveComprobanteToDrive_(
+          r.comprobanteDataUrl,
+          'Comprobante_' + code + '_' + (r.comprobanteNombre || 'pago')
+        );
+        if (!comprobanteUrl) {
+          return jsonOut({ ok: false, error: 'El comprobante no es válido o supera el límite permitido (máx. 5 MB).' });
         }
         const fechaPago = String(r.fechaPago || '').trim();
         const notasVal = (r.notas && r.notas !== ('Fecha de pago: ' + fechaPago)) ? r.notas : '';
@@ -717,19 +830,33 @@ function doPost(e) {
           tasa || '',
           montoBs,
           r.metodoPago || '',
-          String(r.referencia4 || '').toUpperCase(),
+          '',
           consumoReal,
           code,
           notasVal,
-          fechaPago
+          fechaPago,
+          '',
+          '',
+          '',
+          comprobanteUrl
         ]);
+
+        let correoEnviado = false;
+        try {
+          correoEnviado = enviarCorreoCodigoClub_(String(r.correo || '').trim().toLowerCase(), r.nombre, [{
+            code: code,
+            estado_pago: 'pendiente',
+            tipo_ticket: tipo,
+            encuentro_ids: ids.join(', '),
+            metodo_pago: r.metodoPago || ''
+          }], false);
+        } catch (partMailErr) {}
 
         try {
           const cfgNotif = getConfigMap(ss);
           const destino = String(cfgNotif.correo_notificacion || Session.getEffectiveUser().getEmail() || '').trim();
           if (destino) {
             const ticketLbl = tipo === 'pase_mensual' ? 'Pase mensual ($30 USD)' : 'Una sesión ($15 USD)';
-            const ref4 = String(r.referencia4 || '').toUpperCase();
             MailApp.sendEmail({
               to: destino,
               subject: '[RCC] Nueva inscripción · ' + r.nombre + ' (' + code + ')',
@@ -744,8 +871,8 @@ function doPost(e) {
                 'Método de pago: ' + (r.metodoPago || ''),
                 'Fecha del pago: ' + (fechaPago || 'No indicada'),
                 'Monto USD: $' + montoUsd + (montoBs ? ' (Bs. ' + montoBs + ')' : ''),
-                'Últimos 4 del pago: ' + ref4,
-                'Código QR asignado: ' + code,
+                'Comprobante de pago: ' + comprobanteUrl,
+                'Código de reserva: ' + code,
                 'Reserva válida hasta (24 h): ' + hasta24h.toISOString(),
                 '',
                 'Abre la hoja para verificar el pago:',
@@ -760,10 +887,53 @@ function doPost(e) {
           ventaId,
           code,
           reservadoHasta: hasta24h.toISOString(),
-          consumible: tipo === 'pase_mensual' ? (isStefany ? '$2.50 USD' : '$2 USD') : '$5 USD'
+          consumible: tipo === 'pase_mensual' ? (isStefany ? '$2.50 USD' : '$2 USD') : '$5 USD',
+          comprobanteUrl,
+          correoEnviado
         });
       } finally {
         lock.releaseLock();
+      }
+    }
+
+    if (action === 'recuperar_codigo') {
+      const email = String(payload.email || '').trim().toLowerCase();
+      if (!email || email.indexOf('@') === -1 || email.indexOf('.') === -1) {
+        return jsonOut({ ok: false, error: 'Escribe un correo electrónico válido.' });
+      }
+      const cache = CacheService.getScriptCache();
+      const rateKey = 'rcc_rec_' + email;
+      if (cache.get(rateKey)) {
+        return jsonOut({ ok: false, error: 'Ya enviamos tu código hace un momento. Revisa tu bandeja de entrada (y Spam) o espera 2 minutos para intentarlo de nuevo.' });
+      }
+      const ventas = sheetToObjects(ss.getSheetByName('Ventas'));
+      const todas = ventas.filter((v) => String(v.correo || '').trim().toLowerCase() === email && String(v.codigo_qr_asignado || '').trim() !== '');
+      if (!todas.length) {
+        return jsonOut({ ok: false, error: 'No encontramos una inscripción registrada con ese correo. Verifica que esté escrito igual que al inscribirte.' });
+      }
+      const activas = todas.filter((v) => {
+        const est = String(v.estado_pago || '').trim().toLowerCase();
+        return est !== 'anulado' && est !== 'rechazado' && est !== 'expirado';
+      });
+      const elegidas = (activas.length ? activas : todas.slice(-1)).slice(-3).reverse().map((v) => ({
+        code: String(v.codigo_qr_asignado || '').trim().toUpperCase(),
+        estado_pago: String(v.estado_pago || 'pendiente'),
+        tipo_ticket: String(v.tipo_ticket || 'un_encuentro'),
+        encuentro_ids: String(v.encuentro_ids || ''),
+        metodo_pago: String(v.metodo_pago || '')
+      }));
+      if (MailApp.getRemainingDailyQuota() <= 5) {
+        return jsonOut({ ok: false, error: 'El envío de correos está temporalmente saturado. Escríbenos por WhatsApp (0412-0390423) con tu correo para darte tu código.' });
+      }
+      try {
+        const enviado = enviarCorreoCodigoClub_(email, (todas[todas.length - 1] || {}).nombre || '', elegidas, true);
+        if (!enviado) {
+          return jsonOut({ ok: false, error: 'No pudimos enviar el correo en este momento. Intenta de nuevo más tarde.' });
+        }
+        cache.put(rateKey, '1', 120);
+        return jsonOut({ ok: true, message: 'Listo: te enviamos tu código de reserva a ' + email + '. Revisa también tu carpeta de Spam o Promociones.' });
+      } catch (mailErr) {
+        return jsonOut({ ok: false, error: 'No pudimos enviar el correo en este momento. Escríbenos por WhatsApp (0412-0390423) para ayudarte.' });
       }
     }
 
