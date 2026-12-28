@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://retocreativofest.com https://*.googleusercontent.com; connect-src 'self' https://script.google.com https://*.googleusercontent.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="theme-color" content="#0B0B0F" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -705,7 +707,7 @@
       </div>
 
       <form id="coord-pin-form" class="form-stack">
-        <p class="muted-text">Ingresa el PIN de coordinación para asignar porcentajes o sincronizar pagos de Lunes y Jueves. <em>(PIN demo: 2026)</em></p>
+        <p class="muted-text">Ingresa el PIN de coordinación para asignar porcentajes o sincronizar pagos de Lunes y Jueves.</p>
         <div class="inline-form">
           <input id="coord-pin-input" type="password" placeholder="PIN de coordinación" required />
           <button class="btn btn--primary" type="submit">Entrar</button>

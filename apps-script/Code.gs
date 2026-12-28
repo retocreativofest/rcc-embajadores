@@ -68,21 +68,39 @@ function setupReportesEmbajadores(ssOpt) {
   return { ok: true, message: 'Pestaña Reportes_Embajadores lista.' };
 }
 
-function saveEvidenciaReporteToDrive_(base64DataUrl, filename) {
-  if (!base64DataUrl || typeof base64DataUrl !== 'string') return '';
-  const m = base64DataUrl.match(/^data:(image\/[a-z0-9.+-]+|application\/pdf);base64,(.+)$/i);
-  if (!m) return '';
-  const mime = m[1].toLowerCase();
+function safeCell_(v) {
+  const s = String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
+function decodeValidUpload_(base64DataUrl, maxBytes) {
+  if (!base64DataUrl || typeof base64DataUrl !== 'string') return null;
+  const m = base64DataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,(.+)$/i);
+  if (!m) return null;
+  let mime = m[1].toLowerCase();
+  if (mime === 'image/jpg') mime = 'image/jpeg';
   let bytes;
-  try { bytes = Utilities.base64Decode(m[2]); } catch (e) { return ''; }
-  if (!bytes || bytes.length < 200 || bytes.length > 6 * 1024 * 1024) return '';
-  const ext = mime === 'application/pdf' ? '.pdf' : (mime.indexOf('png') !== -1 ? '.png' : (mime.indexOf('webp') !== -1 ? '.webp' : '.jpg'));
+  try { bytes = Utilities.base64Decode(m[2]); } catch (e) { return null; }
+  const limit = maxBytes || 5 * 1024 * 1024;
+  if (!bytes || bytes.length < 16 || bytes.length > limit) return null;
+  const b0 = bytes[0] & 255, b1 = bytes[1] & 255, b2 = bytes[2] & 255, b3 = bytes[3] & 255;
+  let ok = false, ext = '';
+  if (mime === 'image/jpeg') { ok = (b0 === 0xFF && b1 === 0xD8 && b2 === 0xFF); ext = '.jpg'; }
+  else if (mime === 'image/png') { ok = (b0 === 0x89 && b1 === 0x50 && b2 === 0x4E && b3 === 0x47); ext = '.png'; }
+  else if (mime === 'image/webp') { ok = (bytes.length >= 12 && b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46 && (bytes[8] & 255) === 0x57 && (bytes[9] & 255) === 0x45 && (bytes[10] & 255) === 0x42 && (bytes[11] & 255) === 0x50); ext = '.webp'; }
+  else if (mime === 'application/pdf') { ok = (b0 === 0x25 && b1 === 0x50 && b2 === 0x44 && b3 === 0x46); ext = '.pdf'; }
+  return ok ? { bytes, mime, ext } : null;
+}
+
+function saveEvidenciaReporteToDrive_(base64DataUrl, filename) {
+  const valid = decodeValidUpload_(base64DataUrl, 5 * 1024 * 1024);
+  if (!valid || valid.bytes.length < 200) return '';
   const cleanName = String(filename || 'evidencia').replace(/[^\w.-]+/g, '_').slice(0, 80);
-  const finalName = cleanName.toLowerCase().endsWith(ext) ? cleanName : (cleanName + ext);
+  const finalName = cleanName.toLowerCase().endsWith(valid.ext) ? cleanName : (cleanName + valid.ext);
   const parent = getOrCreateDriveFolder();
   const subIt = parent.getFoldersByName('Reportes_Embajadores_Privado');
   const folder = subIt.hasNext() ? subIt.next() : parent.createFolder('Reportes_Embajadores_Privado');
-  const file = folder.createFile(Utilities.newBlob(bytes, mime, finalName));
+  const file = folder.createFile(Utilities.newBlob(valid.bytes, valid.mime, finalName));
   try { file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW); } catch (e) {}
   return file.getUrl();
 }
@@ -171,21 +189,15 @@ function ensureVentasCols_(sheet) {
 }
 
 function saveComprobanteToDrive_(base64DataUrl, filename) {
-  if (!base64DataUrl || typeof base64DataUrl !== 'string') return '';
-  const m = base64DataUrl.match(/^data:(image\/[a-z0-9.+-]+|application\/pdf);base64,(.+)$/i);
-  if (!m) return '';
-  const mime = m[1].toLowerCase();
-  let bytes;
-  try { bytes = Utilities.base64Decode(m[2]); } catch (e) { return ''; }
-  if (!bytes || bytes.length < 200 || bytes.length > 6 * 1024 * 1024) return '';
-  const ext = mime === 'application/pdf' ? '.pdf' : (mime.indexOf('png') !== -1 ? '.png' : (mime.indexOf('webp') !== -1 ? '.webp' : '.jpg'));
+  const valid = decodeValidUpload_(base64DataUrl, 5 * 1024 * 1024);
+  if (!valid || valid.bytes.length < 200) return '';
   const cleanName = String(filename || 'comprobante').replace(/[^\w.-]+/g, '_').slice(0, 80);
-  const finalName = cleanName.toLowerCase().endsWith(ext) ? cleanName : (cleanName + ext);
+  const finalName = cleanName.toLowerCase().endsWith(valid.ext) ? cleanName : (cleanName + valid.ext);
   const parent = getOrCreateDriveFolder();
   const subIt = parent.getFoldersByName('Comprobantes_Pago');
   const folder = subIt.hasNext() ? subIt.next() : parent.createFolder('Comprobantes_Pago');
-  const file = folder.createFile(Utilities.newBlob(bytes, mime, finalName));
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const file = folder.createFile(Utilities.newBlob(valid.bytes, valid.mime, finalName));
+  try { file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW); } catch (e) {}
   return file.getUrl();
 }
 
@@ -283,15 +295,14 @@ function getOrCreateDriveFolder() {
 }
 
 function saveBase64ToDrive(base64DataUrl, filename) {
-  if (!base64DataUrl || base64DataUrl.indexOf('base64,') === -1) return '';
-  const parts = base64DataUrl.split(',');
-  const mimeMatch = parts[0].match(/data:(.*?);base64/);
-  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
-  const bytes = Utilities.base64Decode(parts[1]);
-  const blob = Utilities.newBlob(bytes, mime, filename || ('archivo_' + Date.now()));
+  const valid = decodeValidUpload_(base64DataUrl, 5 * 1024 * 1024);
+  if (!valid) return '';
+  const cleanName = String(filename || ('archivo_' + Date.now())).replace(/[^\w.-]+/g, '_').slice(0, 80);
+  const finalName = cleanName.toLowerCase().endsWith(valid.ext) ? cleanName : (cleanName + valid.ext);
+  const blob = Utilities.newBlob(valid.bytes, valid.mime, finalName);
   const folder = getOrCreateDriveFolder();
   const file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  try { file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW); } catch (e) {}
   return file.getUrl();
 }
 
@@ -792,15 +803,25 @@ function doPost(e) {
   try {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (payload && (payload.update_id !== undefined || payload.message || payload.my_chat_member)) {
-      handleTelegramWebhook_(ss, payload);
-      return jsonOut({ ok: true });
-    }
+    // 28 dic 2026: webhook sin autenticar deshabilitado (Telegram funciona por polling en procesarMensajesTelegram).
     const action = payload.action;
 
     if (action === 'crear_prereserva') {
+      const r0 = payload.reserva || {};
+      const normPreEmail = String(r0.correo || '').trim().toLowerCase();
+      if (normPreEmail) {
+        const preCache = CacheService.getScriptCache();
+        const ek = 'rcc_pre_e_' + normPreEmail.replace(/[^\w@.-]+/g, '').slice(0, 60);
+        const ec = Number(preCache.get(ek) || 0);
+        const hc = Number(preCache.get('rcc_pre_hr') || 0);
+        if (ec >= 3) return jsonOut({ ok: false, error: 'Ya registramos varias solicitudes con este correo. Espera 10 minutos o escríbenos por WhatsApp.' });
+        if (hc >= 40) return jsonOut({ ok: false, error: 'Hay mucha actividad en este momento. Intenta de nuevo en unos minutos.' });
+        try { preCache.put(ek, String(ec + 1), 600); preCache.put('rcc_pre_hr', String(hc + 1), 3600); } catch (ce) {}
+      }
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) return jsonOut({ ok: false, error: 'Ocupado, intenta de nuevo.' });
+      let preResp = null;
+      let mailJob = null;
       try {
         const r = payload.reserva || {};
         const ids = Array.isArray(r.encuentroIds) ? r.encuentroIds : String(r.encuentroIds || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -821,7 +842,7 @@ function doPost(e) {
 
         const tipo = r.tipoTicket === 'pase_mensual' ? 'pase_mensual' : 'un_encuentro';
         const baseUsd = tipo === 'pase_mensual' ? 30 : 15;
-        const montoUsd = Number(r.montoUsd || baseUsd);
+        const montoUsd = baseUsd; // precio fijado exclusivamente en servidor
         const isStefany = isStefanyClub_(r.embajadorEmail, r.sede);
         const consumoMensualPorSesion = isStefany ? 2.5 : 2;
         const consumoReal = tipo === 'pase_mensual' ? (consumoMensualPorSesion * ids.length) : 5;
@@ -850,80 +871,97 @@ function doPost(e) {
           hasta24h.toISOString(),
           'pendiente',
           tipo,
-          ids.join(', '),
-          r.nombre,
-          r.correo,
-          r.whatsapp,
-          r.edadRango || '',
-          r.tecnica || '',
-          r.nivel || '',
+          safeCell_(ids.join(', ')),
+          safeCell_(r.nombre),
+          safeCell_(r.correo),
+          safeCell_(r.whatsapp),
+          safeCell_(r.edadRango || ''),
+          safeCell_(r.tecnica || ''),
+          safeCell_(r.nivel || ''),
           montoUsd,
           tasa || '',
           montoBs,
-          r.metodoPago || '',
+          safeCell_(r.metodoPago || ''),
           '',
           consumoReal,
           code,
-          notasVal,
-          fechaPago,
+          safeCell_(notasVal),
+          safeCell_(fechaPago),
           '',
           '',
           '',
           comprobanteUrl
         ]);
 
-        let correoEnviado = false;
-        try {
-          correoEnviado = enviarCorreoCodigoClub_(String(r.correo || '').trim().toLowerCase(), r.nombre, [{
-            code: code,
-            estado_pago: 'pendiente',
-            tipo_ticket: tipo,
-            encuentro_ids: ids.join(', '),
-            metodo_pago: r.metodoPago || ''
-          }], false);
-        } catch (partMailErr) {}
+        const cfgNotif = getConfigMap(ss);
+        mailJob = {
+          correo: String(r.correo || '').trim().toLowerCase(),
+          nombre: String(r.nombre || ''),
+          whatsapp: String(r.whatsapp || ''),
+          tipo,
+          ids: ids.join(', '),
+          metodoPago: String(r.metodoPago || ''),
+          fechaPago,
+          montoUsd,
+          montoBs,
+          comprobanteUrl,
+          code,
+          hastaIso: hasta24h.toISOString(),
+          destino: String(cfgNotif.correo_notificacion || Session.getEffectiveUser().getEmail() || '').trim(),
+          ssUrl: ss.getUrl()
+        };
 
-        try {
-          const cfgNotif = getConfigMap(ss);
-          const destino = String(cfgNotif.correo_notificacion || Session.getEffectiveUser().getEmail() || '').trim();
-          if (destino) {
-            const ticketLbl = tipo === 'pase_mensual' ? 'Pase mensual ($30 USD)' : 'Una sesión ($15 USD)';
-            MailApp.sendEmail({
-              to: destino,
-              subject: '[RCC] Nueva inscripción · ' + r.nombre + ' (' + code + ')',
-              body: [
-                'Nueva preinscripción en Reto Creativo Club (Fucsia Creativa · Neo Café):',
-                '',
-                'Nombre: ' + r.nombre,
-                'Correo: ' + r.correo,
-                'WhatsApp: ' + r.whatsapp,
-                'Ticket: ' + ticketLbl,
-                'Fechas: ' + ids.join(', '),
-                'Método de pago: ' + (r.metodoPago || ''),
-                'Fecha del pago: ' + (fechaPago || 'No indicada'),
-                'Monto USD: $' + montoUsd + (montoBs ? ' (Bs. ' + montoBs + ')' : ''),
-                'Comprobante de pago: ' + comprobanteUrl,
-                'Código de reserva: ' + code,
-                'Reserva válida hasta (24 h): ' + hasta24h.toISOString(),
-                '',
-                'Abre la hoja para verificar el pago:',
-                ss.getUrl()
-              ].join('\n')
-            });
-          }
-        } catch (mailErr) {}
-
-        return jsonOut({
+        preResp = {
           ok: true,
           ventaId,
           code,
           reservadoHasta: hasta24h.toISOString(),
           consumible: tipo === 'pase_mensual' ? (isStefany ? '$2.50 USD' : '$2 USD') : '$5 USD',
-          comprobanteUrl,
-          correoEnviado
-        });
+          comprobanteUrl
+        };
       } finally {
         lock.releaseLock();
+      }
+      if (preResp && mailJob) {
+        let correoEnviado = false;
+        try {
+          correoEnviado = enviarCorreoCodigoClub_(mailJob.correo, mailJob.nombre, [{
+            code: mailJob.code,
+            estado_pago: 'pendiente',
+            tipo_ticket: mailJob.tipo,
+            encuentro_ids: mailJob.ids,
+            metodo_pago: mailJob.metodoPago
+          }], false);
+        } catch (partMailErr) {}
+        try {
+          if (mailJob.destino && MailApp.getRemainingDailyQuota() > 5) {
+            const ticketLbl = mailJob.tipo === 'pase_mensual' ? 'Pase mensual ($30 USD)' : 'Una sesión ($15 USD)';
+            MailApp.sendEmail({
+              to: mailJob.destino,
+              subject: '[RCC] Nueva inscripción · ' + mailJob.nombre + ' (' + mailJob.code + ')',
+              body: [
+                'Nueva preinscripción en Reto Creativo Club (Fucsia Creativa · Neo Café):',
+                '',
+                'Nombre: ' + mailJob.nombre,
+                'Correo: ' + mailJob.correo,
+                'WhatsApp: ' + mailJob.whatsapp,
+                'Ticket: ' + ticketLbl,
+                'Fechas: ' + mailJob.ids,
+                'Método de pago: ' + mailJob.metodoPago,
+                'Fecha del pago: ' + (mailJob.fechaPago || 'No indicada'),
+                'Monto USD: $' + mailJob.montoUsd + (mailJob.montoBs ? ' (Bs. ' + mailJob.montoBs + ')' : ''),
+                'Comprobante de pago: ' + mailJob.comprobanteUrl,
+                'Código de reserva: ' + mailJob.code,
+                'Reserva válida hasta (24 h): ' + mailJob.hastaIso,
+                '',
+                'Abre la hoja para verificar el pago:',
+                mailJob.ssUrl
+              ].join('\n')
+            });
+          }
+        } catch (mailErr) {}
+        preResp.correoEnviado = correoEnviado;
+        return jsonOut(preResp);
       }
     }
 
@@ -1035,16 +1073,16 @@ function doPost(e) {
           reporteId,
           new Date().toISOString(),
           prioridad,
-          sedeEmbajador,
-          fechaEncuentro,
-          codigoReserva,
-          verificado,
-          motivo,
-          detalle,
+          safeCell_(sedeEmbajador),
+          safeCell_(fechaEncuentro),
+          safeCell_(codigoReserva),
+          safeCell_(verificado),
+          safeCell_(motivo),
+          safeCell_(detalle),
           esMenor ? 'Sí' : 'No',
           confidencial ? 'Sí' : 'No',
-          nombreRep || 'Anónimo',
-          contactoRep || 'No indicado',
+          safeCell_(nombreRep || 'Anónimo'),
+          safeCell_(contactoRep || 'No indicado'),
           evidenciaUrl,
           'Nuevo'
         ]);
@@ -1102,38 +1140,44 @@ function doPost(e) {
       const validPin = String(cfg.pin_coordinacion || DEFAULT_COORD_PIN);
       if (String(payload.pin) !== validPin) return jsonOut({ ok: false, error: 'PIN inválido' });
 
-      const ventasSheet = ss.getSheetByName('Ventas');
-      const rows = sheetToObjects(ventasSheet);
-      const v = rows.find((x) => x.venta_id === payload.ventaId);
-      if (!v) return jsonOut({ ok: false, error: 'Venta no encontrada' });
-      if (String(v.estado_pago).toLowerCase() === 'verificado') {
-        return jsonOut({ ok: true, alreadyVerified: true, qrCode: v.codigo_qr_asignado });
+      const vLock = LockService.getScriptLock();
+      if (!vLock.tryLock(10000)) return jsonOut({ ok: false, error: 'Ocupado, intenta de nuevo.' });
+      try {
+        const ventasSheet = ss.getSheetByName('Ventas');
+        const rows = sheetToObjects(ventasSheet);
+        const v = rows.find((x) => x.venta_id === payload.ventaId);
+        if (!v) return jsonOut({ ok: false, error: 'Venta no encontrada' });
+        if (String(v.estado_pago).toLowerCase() === 'verificado') {
+          return jsonOut({ ok: true, alreadyVerified: true, qrCode: v.codigo_qr_asignado });
+        }
+
+        const qrCode = v.codigo_qr_asignado || ('RCC-' + Utilities.getUuid().replace(/-/g, '').slice(0, 5).toUpperCase());
+        ventasSheet.getRange(v._row, 4).setValue('verificado');
+        ventasSheet.getRange(v._row, 19).setValue(qrCode);
+
+        const inscSheet = ss.getSheetByName('Inscripciones');
+        const encIds = normalizeEncIds_(v.encuentro_ids);
+        const nowIso = new Date().toISOString();
+
+        encIds.forEach((encId) => {
+          inscSheet.appendRow([
+            'reg-' + Date.now().toString(36) + '-' + Utilities.getUuid().slice(0, 5),
+            safeCell_(encId),
+            safeCell_(payload.embajadorEmail || ''),
+            safeCell_(v.nombre),
+            safeCell_(v.whatsapp || v.correo),
+            safeCell_(v.tipo_ticket),
+            safeCell_(qrCode),
+            nowIso,
+            false,
+            ''
+          ]);
+        });
+
+        return jsonOut({ ok: true, qrCode, encuentros: encIds });
+      } finally {
+        vLock.releaseLock();
       }
-
-      const qrCode = v.codigo_qr_asignado || ('RCC-' + Math.random().toString(36).substring(2, 7).toUpperCase());
-      ventasSheet.getRange(v._row, 4).setValue('verificado');
-      ventasSheet.getRange(v._row, 19).setValue(qrCode);
-
-      const inscSheet = ss.getSheetByName('Inscripciones');
-      const encIds = normalizeEncIds_(v.encuentro_ids);
-      const nowIso = new Date().toISOString();
-
-      encIds.forEach((encId) => {
-        inscSheet.appendRow([
-          'reg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
-          encId,
-          payload.embajadorEmail || '',
-          v.nombre,
-          v.whatsapp || v.correo,
-          v.tipo_ticket,
-          qrCode,
-          nowIso,
-          false,
-          ''
-        ]);
-      });
-
-      return jsonOut({ ok: true, qrCode, encuentros: encIds });
     }
 
     if (action === 'rechazar_venta') {
@@ -1167,9 +1211,9 @@ function doPost(e) {
       const nowIso = new Date().toISOString();
 
       if (existing) {
-        if (payload.nombre !== undefined && String(payload.nombre || '').trim()) sheet.getRange(existing._row, 3).setValue(String(payload.nombre).trim());
-        if (payload.regionId !== undefined && String(payload.regionId || '').trim()) sheet.getRange(existing._row, 4).setValue(String(payload.regionId).trim());
-        if (payload.sedeAdjective !== undefined && String(payload.sedeAdjective || '').trim()) sheet.getRange(existing._row, 7).setValue(String(payload.sedeAdjective).trim());
+        if (payload.nombre !== undefined && String(payload.nombre || '').trim()) sheet.getRange(existing._row, 3).setValue(safeCell_(payload.nombre));
+        if (payload.regionId !== undefined && String(payload.regionId || '').trim()) sheet.getRange(existing._row, 4).setValue(safeCell_(payload.regionId));
+        if (payload.sedeAdjective !== undefined && String(payload.sedeAdjective || '').trim()) sheet.getRange(existing._row, 7).setValue(safeCell_(payload.sedeAdjective));
         sheet.getRange(existing._row, 19).setValue(nowIso);
         if (claveAcceso) sheet.getRange(existing._row, 20).setValue(claveAcceso);
         return jsonOut({ ok: true, updated: true });
@@ -1177,11 +1221,11 @@ function doPost(e) {
 
       sheet.appendRow([
         'emb-' + Date.now().toString(36),
-        normEmail,
-        String(payload.nombre || '').trim(),
-        String(payload.regionId || 'fucsia').trim(),
+        safeCell_(normEmail),
+        safeCell_(payload.nombre || ''),
+        safeCell_(payload.regionId || 'fucsia'),
         '', '',
-        String(payload.sedeAdjective || '').trim(),
+        safeCell_(payload.sedeAdjective || ''),
         '', '', '', '', '', '', '', '', '', '',
         false,
         nowIso,
@@ -1218,18 +1262,27 @@ function doPost(e) {
       if (!normEmail || normEmail.indexOf('@') === -1) {
         return jsonOut({ ok: false, error: 'Ingresa un correo electrónico válido.' });
       }
+      const cache = CacheService.getScriptCache();
+      const cdKey = 'rcc_rst_cd_' + normEmail.replace(/[^\w@.-]+/g, '').slice(0, 60);
+      if (cache.get(cdKey)) {
+        return jsonOut({ ok: false, error: 'Ya enviamos un código hace poco. Espera 2 minutos antes de pedir otro.' });
+      }
+      if (MailApp.getRemainingDailyQuota() <= 10) {
+        return jsonOut({ ok: false, error: 'El envío de correos está temporalmente saturado. Pide ayuda a Coordinación.' });
+      }
       const sheet = ss.getSheetByName('Embajadores');
       const rows = sheetToObjects(sheet);
       const row = rows.find((r) => String(r.email || '').trim().toLowerCase() === normEmail);
       if (!row) {
         return jsonOut({ ok: false, error: 'Este correo no está autorizado como embajador. Solicita tu acceso a Coordinación.' });
       }
-      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const dg = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + '|' + Date.now() + '|' + normEmail);
+      const num = (((dg[0] & 255) << 24) | ((dg[1] & 255) << 16) | ((dg[2] & 255) << 8) | (dg[3] & 255)) >>> 0;
+      const code = String(100000 + (num % 900000));
       const exp = Date.now() + 15 * 60 * 1000;
-      PropertiesService.getScriptProperties().setProperty(
-        'rcc_reset_' + normEmail,
-        JSON.stringify({ code: code, exp: exp })
-      );
+      const rstKey = 'rcc_reset_' + normEmail.replace(/[^\w@.-]+/g, '').slice(0, 60);
+      cache.put(rstKey, JSON.stringify({ code: code, exp: exp, tries: 0 }), 900);
+      cache.put(cdKey, '1', 120);
       try {
         MailApp.sendEmail({
           to: normEmail,
@@ -1248,6 +1301,8 @@ function doPost(e) {
           ].join('\n')
         });
       } catch (mailErr) {
+        cache.remove(rstKey);
+        cache.remove(cdKey);
         return jsonOut({ ok: false, error: 'No se pudo enviar el correo en este momento. Pide a Coordinación que reinicie tu clave.' });
       }
       return jsonOut({ ok: true, message: 'Te enviamos un código de 6 dígitos a tu correo (válido por 15 minutos).' });
@@ -1260,19 +1315,26 @@ function doPost(e) {
       if (!normEmail || !code || clave.length < 6) {
         return jsonOut({ ok: false, error: 'Ingresa tu correo, el código de 6 dígitos y una nueva clave de al menos 6 caracteres.' });
       }
-      const propKey = 'rcc_reset_' + normEmail;
-      const props = PropertiesService.getScriptProperties();
-      const raw = props.getProperty(propKey);
+      const cache = CacheService.getScriptCache();
+      const rstKey = 'rcc_reset_' + normEmail.replace(/[^\w@.-]+/g, '').slice(0, 60);
+      const raw = cache.get(rstKey);
       if (!raw) {
         return jsonOut({ ok: false, error: 'No hay un código activo para este correo. Solicita uno nuevo.' });
       }
       let saved;
       try { saved = JSON.parse(raw); } catch (e) { saved = null; }
       if (!saved || Date.now() > Number(saved.exp || 0)) {
-        props.deleteProperty(propKey);
+        cache.remove(rstKey);
         return jsonOut({ ok: false, error: 'El código venció. Solicita uno nuevo.' });
       }
       if (String(saved.code) !== code) {
+        const tries = Number(saved.tries || 0) + 1;
+        if (tries >= 5) {
+          cache.remove(rstKey);
+          return jsonOut({ ok: false, error: 'Demasiados intentos fallidos. Solicita un nuevo código.' });
+        }
+        saved.tries = tries;
+        cache.put(rstKey, JSON.stringify(saved), 900);
         return jsonOut({ ok: false, error: 'El código no es correcto. Revísalo en tu correo.' });
       }
       const sheet = ss.getSheetByName('Embajadores');
@@ -1286,7 +1348,7 @@ function doPost(e) {
       }
       sheet.getRange(row._row, 20).setValue(clave);
       sheet.getRange(row._row, 19).setValue(new Date().toISOString());
-      props.deleteProperty(propKey);
+      cache.remove(rstKey);
       return jsonOut({ ok: true });
     }
 
@@ -1324,21 +1386,21 @@ function doPost(e) {
 
       const rowData = [
         existing ? existing.id : ('emb-' + Date.now().toString(36)),
-        p.email || '',
-        p.name || '',
-        p.regionId || 'fucsia',
-        p.city || '',
-        p.zone || '',
-        p.sedeAdjective || '',
-        p.defaultVenue || '',
-        p.defaultAddress || '',
-        p.defaultTimeStart || '',
-        p.defaultTimeEnd || '',
-        (p.pagoMovil && p.pagoMovil.bank) || '',
-        (p.pagoMovil && p.pagoMovil.idNumber) || '',
-        (p.pagoMovil && p.pagoMovil.phone) || '',
-        (p.pagoMovil && p.pagoMovil.holder) || '',
-        p.rifName || (existing ? existing.rif_nombre : ''),
+        safeCell_(p.email || ''),
+        safeCell_(p.name || ''),
+        safeCell_(p.regionId || 'fucsia'),
+        safeCell_(p.city || ''),
+        safeCell_(p.zone || ''),
+        safeCell_(p.sedeAdjective || ''),
+        safeCell_(p.defaultVenue || ''),
+        safeCell_(p.defaultAddress || ''),
+        safeCell_(p.defaultTimeStart || ''),
+        safeCell_(p.defaultTimeEnd || ''),
+        safeCell_((p.pagoMovil && p.pagoMovil.bank) || ''),
+        safeCell_((p.pagoMovil && p.pagoMovil.idNumber) || ''),
+        safeCell_((p.pagoMovil && p.pagoMovil.phone) || ''),
+        safeCell_((p.pagoMovil && p.pagoMovil.holder) || ''),
+        safeCell_(p.rifName || (existing ? existing.rif_nombre : '')),
         rifUrl,
         existing ? existing.es_regional_40 : false,
         new Date().toISOString(),
@@ -1400,33 +1462,36 @@ function doPost(e) {
       const sheet = ss.getSheetByName('Encuentros');
       const rows = sheetToObjects(sheet);
       const existing = rows.find((r) => r.id === enc.id);
+      if (existing && existing.embajador_email && String(existing.embajador_email).trim().toLowerCase() !== String(payload.email || '').trim().toLowerCase()) {
+        return jsonOut({ ok: false, error: 'No autorizado para editar este encuentro.' });
+      }
       const photoUrl = enc.reportPhotoDataUrl && enc.reportPhotoDataUrl.indexOf('base64,') !== -1
         ? saveBase64ToDrive(enc.reportPhotoDataUrl, 'Reporte_' + enc.id + '.jpg')
         : (existing ? existing.foto_reporte_url : '');
 
       const rowData = [
-        enc.id,
-        payload.email || '',
-        enc.title || '',
-        enc.monthKey || 'ene',
+        safeCell_(enc.id),
+        safeCell_(payload.email || ''),
+        safeCell_(enc.title || ''),
+        safeCell_(enc.monthKey || 'ene'),
         Number(enc.sessionIndex || 0),
-        enc.date || '',
-        enc.timeStart || '',
-        enc.timeEnd || '',
-        enc.venue || '',
-        enc.address || '',
-        enc.managerName || '',
-        enc.observations || '',
-        enc.conformity || 'conforme',
+        safeCell_(enc.date || ''),
+        safeCell_(enc.timeStart || ''),
+        safeCell_(enc.timeEnd || ''),
+        safeCell_(enc.venue || ''),
+        safeCell_(enc.address || ''),
+        safeCell_(enc.managerName || ''),
+        safeCell_(enc.observations || ''),
+        safeCell_(enc.conformity || 'conforme'),
         Boolean(enc.practicesReady),
         Boolean(enc.localReportDelivered),
         Boolean(enc.reportSubmitted),
-        enc.reportSubmittedAt || '',
+        safeCell_(enc.reportSubmittedAt || ''),
         photoUrl,
-        existing ? existing.pago_lj_estado : ((enc.localPayment && enc.localPayment.status) || 'pending'),
-        existing ? existing.pago_lj_fecha : ((enc.localPayment && enc.localPayment.date) || ''),
-        existing ? existing.pago_lj_metodo : ((enc.localPayment && enc.localPayment.method) || ''),
-        existing ? existing.pago_lj_ref : ((enc.localPayment && enc.localPayment.reference) || '')
+        existing ? existing.pago_lj_estado : safeCell_((enc.localPayment && enc.localPayment.status) || 'pending'),
+        existing ? existing.pago_lj_fecha : safeCell_((enc.localPayment && enc.localPayment.date) || ''),
+        existing ? existing.pago_lj_metodo : safeCell_((enc.localPayment && enc.localPayment.method) || ''),
+        existing ? existing.pago_lj_ref : safeCell_((enc.localPayment && enc.localPayment.reference) || '')
       ];
 
       if (existing) {
@@ -1438,16 +1503,18 @@ function doPost(e) {
     }
 
     if (action === 'public_signup') {
+      const auth = verifyAmbassadorAuth_(ss, payload.email, payload.clave);
+      if (!auth.ok) return jsonOut(auth);
       const reg = payload.registration || {};
       const sheet = ss.getSheetByName('Inscripciones');
       sheet.appendRow([
-        reg.id,
-        reg.encounterId,
-        payload.email || '',
-        reg.name || '',
-        reg.contact || '',
-        reg.ticketType || 'un_encuentro',
-        reg.qrCode || '',
+        safeCell_(reg.id),
+        safeCell_(reg.encounterId),
+        safeCell_(payload.email || ''),
+        safeCell_(reg.name || ''),
+        safeCell_(reg.contact || ''),
+        safeCell_(reg.ticketType || 'un_encuentro'),
+        safeCell_(reg.qrCode || ''),
         reg.confirmedAt || new Date().toISOString(),
         false,
         ''
@@ -1954,15 +2021,13 @@ function activarBotTelegram() {
   tgApi_('deleteWebhook', { drop_pending_updates: false });
 
   const triggers = ScriptApp.getProjectTriggers();
-  const hasPoller = triggers.some((t) => t.getHandlerFunction() === 'procesarMensajesTelegram');
-  if (!hasPoller) {
-    ScriptApp.newTrigger('procesarMensajesTelegram').timeBased().everyMinutes(1).create();
-  }
+  triggers.filter((t) => t.getHandlerFunction() === 'procesarMensajesTelegram').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('procesarMensajesTelegram').timeBased().everyMinutes(5).create();
   const hasCleaner = triggers.some((t) => t.getHandlerFunction() === 'limpiarVencidosTelegram');
   if (!hasCleaner) {
     ScriptApp.newTrigger('limpiarVencidosTelegram').timeBased().everyDays(1).atHour(9).create();
   }
 
   procesarMensajesTelegram();
-  return { ok: true, bot: '@' + me.result.username, mode: 'polling_1min', triggerDiario: true };
+  return { ok: true, bot: '@' + me.result.username, mode: 'polling_5min', triggerDiario: true };
 }

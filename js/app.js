@@ -723,7 +723,7 @@ function renderDashboard() {
       <span class="status-pill ${pmComplete ? 'status-pill--active' : 'status-pill--warn'}">${pmComplete ? 'Listo para cobro' : 'Incompleto'}</span>
     </div>
     <div class="muted-text">
-      ${pmComplete ? `${pm.bank} · ${pm.idNumber} · ${pm.phone}${pm.holder ? ` · ${pm.holder}` : ''}` : 'Completa tus datos de Pago Móvil en la pestaña Cuenta.'}
+      ${pmComplete ? `${escHtml(pm.bank)} · ${escHtml(pm.idNumber)} · ${escHtml(pm.phone)}${pm.holder ? ` · ${escHtml(pm.holder)}` : ''}` : 'Completa tus datos de Pago Móvil en la pestaña Cuenta.'}
     </div>
   `;
 
@@ -745,9 +745,9 @@ function renderDashboard() {
     badge.className = `status-pill ${win.pillClass}`;
 
     document.getElementById('next-encounter-meta').innerHTML = `
-      <span class="svg-inline">${icon('calendar', 14)} ${formatDateES(next.date)}</span>
-      <span class="svg-inline">${icon('clock', 14)} ${formatTime12h(next.timeStart)} - ${formatTime12h(next.timeEnd)}</span>
-      <span class="svg-inline">${icon('mapPin', 14)} ${next.venue}${next.address ? ` (${next.address})` : ''}</span>
+      <span class="svg-inline">${icon('calendar', 14)} ${escHtml(formatDateES(next.date))}</span>
+      <span class="svg-inline">${icon('clock', 14)} ${escHtml(formatTime12h(next.timeStart))} - ${escHtml(formatTime12h(next.timeEnd))}</span>
+      <span class="svg-inline">${icon('mapPin', 14)} ${escHtml(next.venue)}${next.address ? ` (${escHtml(next.address)})` : ''}</span>
     `;
 
     document.getElementById('next-quorum-label').textContent = `${qAlert.confirmed} de ${MIN_PARTICIPANTS} participantes mínimos`;
@@ -779,9 +779,9 @@ function renderDashboard() {
     item.className = 'list-item';
     item.innerHTML = `
       <div>
-        <div class="list-item__title">${enc.title}</div>
+        <div class="list-item__title">${escHtml(enc.title)}</div>
         <div class="list-item__sub">
-          ${formatDateES(enc.date)} · ${enc.venue} · ${fin.totalScanned}/${fin.totalConfirmed} QR escaneados
+          ${escHtml(formatDateES(enc.date))} · ${escHtml(enc.venue)} · ${fin.totalScanned}/${fin.totalConfirmed} QR escaneados
         </div>
         <div class="list-item__sub">
           Local: $${fin.localPayTotal.toFixed(2)} (${payStatus})
@@ -1052,7 +1052,7 @@ function renderScannerView() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn--outline btn--sm';
-      btn.innerHTML = `${icon('qr', 14)} ${r.qrCode} · ${r.name}`;
+      btn.innerHTML = `${icon('qr', 14)} ${escHtml(r.qrCode)} · ${escHtml(r.name)}`;
       btn.addEventListener('click', () => handleQrValidation(r.qrCode));
       quickEl.appendChild(btn);
     }
@@ -1082,8 +1082,9 @@ function renderReportsView() {
   document.getElementById('rep-observations').value = enc.observations || '';
 
   const previewEl = document.getElementById('rep-photo-preview');
-  if (enc.reportPhotoDataUrl) {
-    previewEl.innerHTML = `<img src="${enc.reportPhotoDataUrl}" alt="Foto adjunta al reporte" />`;
+  const safeRepPhoto = enc.reportPhotoDataUrl && /^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/i.test(String(enc.reportPhotoDataUrl).trim()) ? String(enc.reportPhotoDataUrl).trim() : '';
+  if (safeRepPhoto) {
+    previewEl.innerHTML = `<img src="${escHtml(safeRepPhoto)}" alt="Foto adjunta al reporte" />`;
     previewEl.classList.remove('hidden');
   } else {
     previewEl.innerHTML = '';
@@ -1616,7 +1617,7 @@ async function loadPendingVentas() {
           ${escHtml(v.correo)} · ${escHtml(v.whatsapp)}
         </div>
         <div class="venta-item__actions">
-          ${v.comprobante_url ? `<a class="btn btn--outline btn--sm" href="${escHtml(v.comprobante_url)}" target="_blank" rel="noopener">📎 Ver comprobante</a>` : ''}
+          ${v.comprobante_url && /^https:\/\//i.test(String(v.comprobante_url).trim()) ? `<a class="btn btn--outline btn--sm" href="${escHtml(String(v.comprobante_url).trim())}" target="_blank" rel="noopener">📎 Ver comprobante</a>` : ''}
           <button type="button" class="btn btn--primary btn--sm" data-approve="${escHtml(v.venta_id)}">Aprobar y emitir QR</button>
           <button type="button" class="btn btn--outline btn--sm" data-reject="${escHtml(v.venta_id)}">Rechazar</button>
         </div>
@@ -3148,6 +3149,7 @@ document.getElementById('public-signup-form').addEventListener('submit', (e) => 
     apiPost({
       action: 'public_signup',
       email: auth?.email || state.profile.email,
+      clave: auth?.clave || '',
       registration: reg
     }).catch(() => {});
   }
